@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "App typecheck on save",
+      "trigger": "PostFileSave",
+      "description": "Run the TypeScript typecheck when app source under apps/*/src is saved.",
+      "matcher": "apps/[^/]+/src/.*",
+      "action": {
+        "type": "command",
+        "command": "npm run typecheck",
+        "timeout": 300
+      }
+    }
+  ]
+}
