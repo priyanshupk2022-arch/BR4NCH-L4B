@@ -16,15 +16,33 @@ function satisfied(ctx: Ctx, d: RunState, seat: Seat, proofs: readonly Proof[], 
   }));
 }
 
-export function canonicalMechanism(link: Diagnosis, id: Id | null): Id | null {
+/**
+ * The identifier a link's own mechanism is known by. Links that compete on one path name
+ * each other by link ID (05 §1 `pool-hold` / `worker-run` share one mechanism fact), so
+ * their own ID is the token. A lone link is identified by its mechanism fact.
+ */
+export function selfMechanism(all: readonly Diagnosis[], link: Diagnosis): Id {
+  return all.some((x) => x.path === link.path && x.id !== link.id && x.alternatives.includes(link.id)) ? link.id : link.mechanism;
+}
+
+function namesLink(all: readonly Diagnosis[], link: Diagnosis, id: Id): boolean {
+  return id === selfMechanism(all, link) || id === link.id || link.aliases.includes(id);
+}
+
+export function canonicalMechanism(all: readonly Diagnosis[], link: Diagnosis, id: Id | null): Id | null {
   if (id === null) return null;
-  if (id === link.mechanism || link.aliases.includes(id)) return link.mechanism;
-  return id;
+  return namesLink(all, link, id) || id === link.mechanism ? selfMechanism(all, link) : id;
+}
+
+/** The link judged for a submission: the one its mechanism names on that path, else the first on the path. */
+export function linkFor(all: readonly Diagnosis[], path: Id, mechanism: Id | null): Diagnosis | undefined {
+  const onPath = all.filter((x) => x.path === path);
+  return (mechanism === null ? undefined : onPath.find((x) => namesLink(all, x, mechanism))) ?? onPath[0];
 }
 
 /** Mechanisms not excluded by a read verified finding that contradicts their declared prediction. */
-export function plausibleMechanisms(_ctx: Ctx, d: RunState, seat: Seat, link: Diagnosis): Id[] {
-  const all = [link.mechanism, ...link.alternatives];
+export function plausibleMechanisms(ctx: Ctx, d: RunState, seat: Seat, link: Diagnosis): Id[] {
+  const all = [selfMechanism(ctx.c.diagnoses, link), ...link.alternatives];
   return all.filter((m) => {
     for (const check of link.nextChecks) {
       const predicted = check.predictions.find(([mech]) => mech === m);
@@ -58,7 +76,7 @@ export function judgeDiagnosis(ctx: Ctx, d: RunState, seat: Seat, dx: DiagnoseAr
     const r = findRecord(d, k);
     if (r !== undefined) recs.push(r);
   }
-  const link = ctx.c.diagnoses.find((x) => x.path === dx.path);
+  const link = linkFor(ctx.c.diagnoses, dx.path, dx.mechanism);
   const partialEnabled = ctx.c.objectives.get(ctx.seat)?.partialAxes.includes("evidence") === true;
   let scopeMet = false;
   let inference = 0;
@@ -66,9 +84,9 @@ export function judgeDiagnosis(ctx: Ctx, d: RunState, seat: Seat, dx: DiagnoseAr
   let reason = "no diagnosis link on this path";
   if (link !== undefined) {
     scopeMet = satisfied(ctx, d, seat, link.impactProof, recs);
-    const mech = canonicalMechanism(link, dx.mechanism);
+    const mech = canonicalMechanism(ctx.c.diagnoses, link, dx.mechanism);
     const triggerOk = dx.trigger === link.trigger && satisfied(ctx, d, seat, link.triggerProof, recs);
-    const mechOk = mech === link.mechanism && satisfied(ctx, d, seat, link.mechanismProof, recs);
+    const mechOk = mech === selfMechanism(ctx.c.diagnoses, link) && satisfied(ctx, d, seat, link.mechanismProof, recs);
     if (dx.certainty === "confirmed" && triggerOk && mechOk) {
       verifiedCause = true;
       inference = 10000;
@@ -85,7 +103,7 @@ export function judgeDiagnosis(ctx: Ctx, d: RunState, seat: Seat, dx: DiagnoseAr
   }
   const key = emit(ctx, d, PHASE.actions, "diagnosis", ctx.player, dx.path, { path: dx.path, scope: scopeMet, inference, verifiedCause }, cites, index);
   const record: DiagnosisRecord = Object.freeze({
-    key, seat, tick: d.tick, path: dx.path, trigger: dx.trigger, mechanism: link === undefined ? dx.mechanism : canonicalMechanism(link, dx.mechanism),
+    key, seat, tick: d.tick, path: dx.path, trigger: dx.trigger, mechanism: link === undefined ? dx.mechanism : canonicalMechanism(ctx.c.diagnoses, link, dx.mechanism),
     certainty: dx.certainty, cites: Object.freeze([...cites]), nextCheck: dx.nextCheck, scopeMet, inference, verifiedCause, reason,
   });
   d.diagnoses.submissions.push(record);

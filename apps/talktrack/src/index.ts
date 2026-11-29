@@ -3,6 +3,7 @@ import { TalkTrackSeat } from "./TalkTrackSeat.tsx";
 
 export const talktrackSeat: SeatModule = {
   id: "talktrack",
+  seat: "talk",
   title: "TalkTrack",
   route: "#/seat/talktrack",
   Component: TalkTrackSeat,

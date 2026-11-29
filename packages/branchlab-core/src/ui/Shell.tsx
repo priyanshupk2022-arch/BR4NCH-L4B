@@ -20,7 +20,7 @@ export function Shell({ buildId, nav, children }: ShellProps) {
         {children}
       </main>
       <footer className="bl-footer">
-        <span>Scaffold build</span>{" "}
+        <span>Edition 1 catalogue build</span>{" "}
         <span>
           Build ID <code className="bl-mono">{buildId}</code>
         </span>

@@ -176,7 +176,11 @@ export interface ResolvedDispatch {
 }
 
 /** Validate structure and resolve refs. Structural faults reject the input with zero effects. */
-export function resolveDispatch(ctx: Ctx, d: RunState, seat: Seat | null, speaker: Id, dispatch: Dispatch): ResolvedDispatch {
+/**
+ * `delegate` is the assignee of a brief: its audiences may also be groups that the delegate
+ * itself reaches or answers for (05 §4: Billing owns the payments desk it reviews for).
+ */
+export function resolveDispatch(ctx: Ctx, d: RunState, seat: Seat | null, speaker: Id, dispatch: Dispatch, delegate: Id | null = null): ResolvedDispatch {
   if (dispatch.audiences.length < 1 || dispatch.audiences.length > 8) throw new EngineFault("badInput", "a dispatch needs 1…8 audiences", {});
   if (dispatch.clauses.length > 8 || dispatch.commitments.length > 8) throw new EngineFault("badInput", "at most 8 clauses and 8 commitments", {});
   const seen = new Set<string>();
@@ -184,7 +188,8 @@ export function resolveDispatch(ctx: Ctx, d: RunState, seat: Seat | null, speake
     if (seen.has(a)) throw new EngineFault("badInput", `duplicate audience ${a}`, { audience: a });
     seen.add(a);
     indexOf(ctx.c.groupIndex, a, "group");
-    if (!ctx.c.informs.has(`${speaker}>${a}`)) throw new EngineFault("unauthorized", `${speaker} cannot reach ${a}`, { speaker, audience: a });
+    const viaDelegate = delegate !== null && (ctx.c.informs.has(`${delegate}>${a}`) || ctx.c.groupResponder.get(a) === delegate);
+    if (!ctx.c.informs.has(`${speaker}>${a}`) && !viaDelegate) throw new EngineFault("unauthorized", `${speaker} cannot reach ${a}`, { speaker, audience: a });
   }
   const dims = new Set<string>();
   for (const cl of dispatch.clauses) {
@@ -439,8 +444,10 @@ export function assign(ctx: Ctx, d: RunState, from: Id, seat: Seat, args: Assign
   if (st.open !== 1) throw new EngineFault("guardFailed", `duty ${args.duty} is not open`, { duty: args.duty });
   const to = lookup(ctx.c.roles, args.to, "role");
   const canSend = to.can.some((a) => ctx.c.actions.get(a)?.verb === "send");
-  if (!canSend || to.id === from) throw new EngineFault("unauthorized", `${args.to} cannot take a delegated brief`, { to: args.to });
-  const resolved = resolveDispatch(ctx, d, seat, from, args.brief);
+  // A delegate either delivers the brief or is the duty's declared owner who accepts the work.
+  const owner = at(ctx.c.duties, di, "duty").owner === to.id;
+  if ((!canSend && !owner) || to.id === from) throw new EngineFault("unauthorized", `${args.to} cannot take a delegated brief`, { to: args.to });
+  const resolved = resolveDispatch(ctx, d, seat, from, args.brief, to.id);
   const judgment = judgeDispatch(ctx, d, seat, from, resolved);
   const key = emit(ctx, d, ctx.phase, "assignment", from, args.duty, { duty: args.duty, to: args.to }, resolved.clauseCites.flat(), origin);
   d.citations.push([origin, [...resolved.clauseCites.flat()].sort(keyCmp)]);
@@ -478,7 +485,11 @@ export function acknowledge(ctx: Ctx, d: RunState, actor: Id, seat: Seat | null,
   }
   const original = resolveRef(d, seat, args.original);
   const replacement = resolveRef(d, seat, args.replacement);
-  const corr = d.corrections.find((x) => keyEq(x.key, replacement) && keyEq(x.original, original));
+  // The replacement is named by its correction dispatch or by that dispatch's delivery event
+  // (05 §4 `["latestDuty","sales-contact","delivery"]`).
+  const delivery = d.events.find((ev) => ev[1] === "delivery" && keyEq(ev[0], replacement));
+  const names = (k: Key): boolean => keyEq(k, replacement) || (delivery !== undefined && delivery[5].some((cause) => keyEq(cause, k)));
+  const corr = d.corrections.find((x) => names(x.key) && keyEq(x.original, original));
   if (corr === undefined) throw new EngineFault("illegalCitation", "no such correction", {});
   let group: Id | null = null;
   for (const g of corr.recipients) if (ctx.c.groupResponder.get(g) === actor) group = g;
@@ -556,7 +567,9 @@ export function closeDeadlines(ctx: Ctx, d: RunState): void {
     const def = at(ctx.c.duties, i, "duty");
     const st = at(d.duties, i, "duty");
     if (st.open !== 1 || st.cycleDue !== t) continue;
-    if (st.covered === 0) {
+    // Only contact duties carry required audience cycles (04 §6 cadence); other kinds keep
+    // their next due boundary as the owner's next check date.
+    if (def.kind === "contact" && st.covered === 0) {
       st.missedCycles += 1;
       st.overdue = 1;
       emit(ctx, d, PHASE.deadlines, "duty", def.owner, def.id, { duty: def.id, state: "missed", cycle: st.cycle }, [], 0);

@@ -4,9 +4,11 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const M1 = ["typecheck", "lint", "test:unit", "build", "test:pages"];
+const M2 = [...M1, "test:determinism", "test:solvability", ["bench:fork", "--", "--surface=engine"]];
 const GATES = {
   m1: M1,
-  m2: [...M1, "test:determinism", "test:solvability", ["bench:fork", "--", "--surface=engine"]],
+  m2: M2,
+  m3: [...M2, "validate:scenarios", "test:flagships", "test:extension"],
 };
 
 const name = process.argv[2];

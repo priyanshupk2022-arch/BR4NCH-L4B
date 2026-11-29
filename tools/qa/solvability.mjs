@@ -36,7 +36,7 @@ function runCandidate(label, bytes, watchdogMs = WATCHDOG_MS) {
 
 function candidates() {
   const out = [];
-  for (const dir of ["scenarios", join("fixtures", "engine")]) {
+  for (const dir of ["scenarios", join("fixtures", "engine"), join("fixtures", "contributor")]) {
     for (const name of readdirSync(join(root, dir)).sort()) {
       if (!name.endsWith(".scenario.json")) continue;
       out.push({ label: join(dir, name), bytes: readFileSync(join(root, dir, name)) });

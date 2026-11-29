@@ -4,6 +4,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { computeBuildId, outputInventory } from "./inventory.mjs";
 import { makePortable, stampIndex } from "./portable.mjs";
+import { compileCatalogue } from "../../packages/branchlab-core/src/content/catalogue.ts";
+import { discoverScenarioSources } from "../catalogue/discover.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const dist = join(root, "dist");
@@ -28,10 +30,22 @@ run("vite build", process.execPath, [join(root, "node_modules", "vite", "bin", "
 stampIndex(dist, buildId);
 makePortable(dist);
 
+// The bundle's catalogue was admitted by the Vite plugin; record the exact discovered identities here.
+const scenariosDir = process.env.BRANCHLAB_SCENARIOS_DIR ?? join(root, "scenarios");
+const scenarios = compileCatalogue(discoverScenarioSources(root, scenariosDir).sources).entries.map((e) => ({
+  path: e.path,
+  scenarioId: e.scenarioId,
+  scenarioVersion: e.scenarioVersion,
+  seat: e.seat,
+  incidentId: e.incidentId,
+  contentHash: e.contentHash,
+  pairHash: e.pairHash,
+}));
 const manifest = {
   schema: 1,
   buildId,
-  edition: "m1-scaffold",
+  edition: "edition-1",
+  scenarios,
   files: outputInventory(dist, ["edition-manifest.json"]),
 };
 writeFileSync(join(dist, "edition-manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);

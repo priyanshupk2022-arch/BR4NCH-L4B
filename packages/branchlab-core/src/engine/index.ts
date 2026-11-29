@@ -16,8 +16,8 @@ export { evaluateRun, gradeJson, resultField, windowVisible } from "./evaluateRu
 export type { AxisResult, Grade, Label, Mark } from "./evaluateRun.ts";
 export { forkFromNode } from "./forkFromNode.ts";
 export type { ForkResult } from "./forkFromNode.ts";
-export { validateSolvability, GATE_VERSION } from "./validateSolvability.ts";
-export type { Failure, Inconclusive, PassReceipt, SolvabilityVerdict } from "./validateSolvability.ts";
+export { replayWitness, validateSolvability, GATE_VERSION, TRACE_NAMES } from "./validateSolvability.ts";
+export type { Failure, Inconclusive, PassReceipt, SolvabilityVerdict, TraceName, WitnessReplay } from "./validateSolvability.ts";
 export { projectSeat } from "./projectSeat.ts";
 export { diffBranches } from "./diff.ts";
 export type { BranchDiff, DiffInput } from "./diff.ts";

@@ -159,10 +159,26 @@ function sameRef(a: Ref, b: Ref): boolean {
 }
 
 /** Compile a decoded scenario. `contentHash` is SHA-256 of the full JCS document. */
+/**
+ * Edition match for `ver` strings (04 §9: one to three decimal components). Missing trailing
+ * components are zero, so the 05 §1 header triplet "1" names the same edition as the pinned
+ * rules artifact "1.0.0"; any differing component (e.g. "2", "1.1") is a different edition.
+ */
+export function sameEdition(declared: string, pinned: string): boolean {
+  const parts = (v: string): number[] => {
+    const xs = v.split(".").map((x) => Number(x));
+    while (xs.length < 3) xs.push(0);
+    return xs;
+  };
+  const a = parts(declared);
+  const b = parts(pinned);
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
 export function compileScenario(doc: Scenario, contentHash: string): CompiledScenario {
-  if (doc.engineCompatibility !== ENGINE_VERSION) fail("$.engineCompatibility", `engine ${ENGINE_VERSION} required`);
-  if (doc.generatorVersion !== GENERATOR_VERSION) fail("$.generatorVersion", `generator ${GENERATOR_VERSION} required`);
-  if (doc.rubricVersion !== RUBRIC_VERSION) fail("$.rubricVersion", `rubric ${RUBRIC_VERSION} required`);
+  if (!sameEdition(doc.engineCompatibility, ENGINE_VERSION)) fail("$.engineCompatibility", `engine ${ENGINE_VERSION} required`);
+  if (!sameEdition(doc.generatorVersion, GENERATOR_VERSION)) fail("$.generatorVersion", `generator ${GENERATOR_VERSION} required`);
+  if (!sameEdition(doc.rubricVersion, RUBRIC_VERSION)) fail("$.rubricVersion", `rubric ${RUBRIC_VERSION} required`);
   const cm = doc.common;
   const H = cm.horizon;
   const entities = byId(cm.entities, "$.common.entities");
@@ -221,9 +237,13 @@ export function compileScenario(doc: Scenario, contentHash: string): CompiledSce
       if (r.symbols.length === 0 || r.min !== 0 || r.max !== r.symbols.length - 1) fail(`${p}.symbols`, "enum registers map their symbols to 0…length−1");
       if (new Set(r.symbols).size !== r.symbols.length) fail(`${p}.symbols`, "duplicate enum symbol");
     } else if (r.symbols.length > 0) fail(`${p}.symbols`, "only enum registers declare symbols");
-    if (r.unit === "bool" && (r.min !== 0 || r.max !== 1)) fail(p, "bool registers are 0/1");
+    // 05 §1 "Bool is 0/1": every value is 0 or 1; a fixed flag such as [1,1] is a valid bool.
+    if (r.unit === "bool" && (r.min < 0 || r.max > 1)) fail(p, "bool registers are 0/1");
     if (["tick", "ms", "bp", "count", "slots", "orders", "attempts", "tickets", "persons", "workers", "connections", "cents"].includes(r.unit) && r.min < 0 && r.id.length > 0) {
-      const signedAllowed = cm.flows.some((f) => f.offerDelta === r.id);
+      // Signed only for declared offsets: a flow's offer delta, or a variation slot whose
+      // range itself is signed (04 §7 `f-jitter`, −1…+1 tick).
+      const signedAllowed = cm.flows.some((f) => f.offerDelta === r.id)
+        || doc.variation.starts.some((s) => s.slots.some((slot) => slot.target === r.id && slot.lo < 0));
       if (!signedAllowed) fail(`${p}.min`, "counts and timestamps are nonnegative");
     }
   });
@@ -352,7 +372,7 @@ export function compileScenario(doc: Scenario, contentHash: string): CompiledSce
     checkProofs(t, dx.impactProof, `${p}.impactProof`);
     checkProofs(t, dx.triggerProof, `${p}.triggerProof`);
     checkProofs(t, dx.mechanismProof, `${p}.mechanismProof`);
-    const mechs = [dx.mechanism, ...dx.alternatives];
+    const mechs = [dx.id, dx.mechanism, ...dx.alternatives];
     dx.nextChecks.forEach((ck, j) => {
       if (!actions.has(ck.action)) fail(`${p}.nextChecks[${String(j)}].action`, "unknown action");
       if (!obs.has(ck.obs)) fail(`${p}.nextChecks[${String(j)}].obs`, "unknown observation");
@@ -522,6 +542,16 @@ export function compileScenario(doc: Scenario, contentHash: string): CompiledSce
         if (groupResponder.has(toGroup.id)) fail("$.common.edges", `group "${toGroup.id}" has two responding actors`);
         groupResponder.set(toGroup.id, fromRole.id);
       }
+    }
+  }
+  // 04 §9 Dispatch: an authorized, in-scope recipient. A role reaches every group whose
+  // population lies inside the scope of a send action it holds, besides explicit informs edges.
+  for (const r of cm.roles) {
+    for (const a of r.can) {
+      const act = actions.get(a);
+      if (act === undefined || act.verb !== "send") continue;
+      const covered = new Set([act.scope, ...(pops.get(act.scope)?.members ?? [])]);
+      for (const g of cm.groups) if (covered.has(g.population)) informs.add(`${r.id}>${g.id}`);
     }
   }
   const integrityRegs = new Set<Id>();
