@@ -2,7 +2,7 @@
 
 A box is checked only after the named evidence passed on this branch. Commands run from the repository root.
 Local evidence: `BRANCHLAB_BROWSERS=chromium BRANCHLAB_PARITY_BROWSERS=chromium npm run gate:m4` (exit 0) on Node 22.23.4, Linux x86_64, Chromium 141 headless shell: test:unit 257 in 17 files, test:pages 4, test:determinism 48 plus Chromium worker parity, test:solvability 20 plus 5 admitted candidates, bench:fork, validate:scenarios, test:flagships 11, test:extension 9, demo:shell (7 screens, 42 fixtures including 3 break-ui stress fixtures), test:visual 35, test:contrast 44, test:break-ui 12. The sandbox has no Firefox or WebKit host libraries, so those parity browsers run only in CI.
-CI evidence: recorded below after the pull-request run.
+CI evidence: GitHub Actions run 46271037048 (`gate:m4`, Node 24.11.1, ubuntu-24.04, commit 3f97f03) passed: test:unit 257, test:pages 4, test:determinism 48 plus worker parity in Chromium, Firefox and WebKit, test:solvability 20 plus 5 admitted candidates, bench:fork (hot prepared fork p95 3.015 ms, worst 4.238 ms), validate:scenarios, test:flagships 11, test:extension 9, demo:shell, test:visual 35, test:contrast 44, test:break-ui 12. Artifacts: `branchlab-edition`, `branchlab-qa-shell`, `visual-captures`.
 
 ## A. Tokens, registry and fonts
 - [x] A1 Add the 172 projection-to-presentation aliases, forced-colours and print rules to `tokens.css`; typed registry `states.ts` with 16 roles, marks and labels. _R1.1–R1.5_ Evidence: `tests/unit/tokens.test.ts` (exact 06b values, 172 aliases per family, CSS ↔ registry equality, one mark per role, no hex or rgb() literal outside tokens).
@@ -37,10 +37,10 @@ CI evidence: recorded below after the pull-request run.
 ## G. Release edition, gate and CI
 - [x] G1 Release routes keep M3 behaviour on the new shell, credits and fonts. _R10.1, R10.2_ Evidence: `test:pages` 4, `tests/ui/shell.spec.ts` "release site …" and offline release edition test.
 - [x] G2 Scripts `demo:shell`, `test:visual`, `test:contrast`, `test:break-ui` and cumulative `gate:m4`. _R11.1_ Evidence: local `gate:m4` exit 0 above.
-- [ ] G3 CI runs `gate:m4` on pull requests and pushes to `main` and uploads the edition, the QA shell portable file and the visual captures. _R11.2_ Evidence pending: the pull-request run.
+- [x] G3 CI runs `gate:m4` on pull requests and pushes to `main` and uploads the edition, the QA shell portable file and the visual captures. _R11.2_ Evidence: run 46271037048 passed with all three artifacts. The manual Pages deploy workflow also runs `gate:m4`; it has not been dispatched in this milestone.
 
 ## Human gate (cannot be produced by CI)
-- [ ] H1 Founder approval of the rendered build before M5 wiring, with rejected observations, fixes and recaptures recorded separately from engine proof. _R12.1_ Open: review the `visual-captures` and `branchlab-qa-shell` CI artifacts of the merged build.
+- [ ] H1 Founder approval of the rendered build before M5 wiring, with rejected observations, fixes and recaptures recorded separately from engine proof. _R12.1_ Open: review the `visual-captures` and `branchlab-qa-shell` artifacts of run 46271037048, or of the `main` run after merge.
 
 ## Deferred (outside M4 scope or needing people, recorded so nothing is silently dropped)
 - [ ] Impeccable critique/detect/audit, Emil remove/review/break-ui skill passes and Reticle verify/debug (V6). None is installed in this sandbox; per AGENTS.md no turns were spent installing them. Equivalent Playwright DOM, accessibility, focus, console, motion and screenshot evidence is in `tests/ui/`.
