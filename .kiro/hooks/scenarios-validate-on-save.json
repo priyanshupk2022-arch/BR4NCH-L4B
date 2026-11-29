@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Scenario validation and solvability on save",
+      "trigger": "PostFileSave",
+      "description": "Run schema validation and the solvability gate when a scenario JSON file under scenarios/ is saved.",
+      "matcher": "scenarios/.*\\.json$",
+      "action": {
+        "type": "command",
+        "command": "npm run validate:scenarios && npm run test:solvability",
+        "timeout": 600
+      }
+    }
+  ]
+}
