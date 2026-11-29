@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { computeBuildId, outputInventory } from "./inventory.mjs";
@@ -29,6 +29,11 @@ run("vite build", process.execPath, [join(root, "node_modules", "vite", "bin", "
 
 stampIndex(dist, buildId);
 makePortable(dist);
+
+// SIL OFL notices ship beside the fonts in the site, separate from the MIT notice (06b §2).
+const fontsDir = join(root, "packages", "branchlab-core", "assets", "fonts");
+mkdirSync(join(dist, "licenses"), { recursive: true });
+for (const notice of ["OFL-SourceSans3.md", "OFL-IBMPlexMono.txt"]) copyFileSync(join(fontsDir, notice), join(dist, "licenses", notice));
 
 // The bundle's catalogue was admitted by the Vite plugin; record the exact discovered identities here.
 const scenariosDir = process.env.BRANCHLAB_SCENARIOS_DIR ?? join(root, "scenarios");

@@ -31,7 +31,12 @@
     "test:flagships": "vitest run tests/content/flagships.test.ts",
     "test:extension": "vitest run tests/content/extension.test.ts",
     "demo:catalogue": "node tools/qa/catalogue.mjs",
-    "gate:m3": "node tools/qa/gate.mjs m3"
+    "gate:m3": "node tools/qa/gate.mjs m3",
+    "demo:shell": "node tools/qa/shell.mjs",
+    "test:visual": "playwright test -c playwright.ui.config.ts tests/ui/shell.spec.ts tests/ui/motion.spec.ts",
+    "test:contrast": "playwright test -c playwright.ui.config.ts tests/ui/contrast.spec.ts",
+    "test:break-ui": "playwright test -c playwright.ui.config.ts tests/ui/break-ui.spec.ts",
+    "gate:m4": "node tools/qa/gate.mjs m4"
   },
   "dependencies": {
     "react": "19.2.0",
@@ -40,6 +45,8 @@
   "devDependencies": {
     "@eslint/js": "9.39.1",
     "@playwright/test": "1.56.1",
+    "@types/d3-scale": "4.0.9",
+    "@types/d3-shape": "3.1.7",
     "@types/node": "22.19.1",
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",

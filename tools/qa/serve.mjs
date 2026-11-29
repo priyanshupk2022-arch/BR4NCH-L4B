@@ -3,11 +3,24 @@ import { readFile } from "node:fs/promises";
 import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "dist");
-/** Serve dist under an arbitrary renamed subdirectory to prove the relative base. */
+const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+/** Serve each build under an arbitrary renamed subdirectory to prove the relative base. */
 export const MOUNT = "/renamed-project-path/";
+export const SHELL_MOUNT = "/renamed-qa-shell/";
+const MOUNTS = [
+  [MOUNT, join(repo, "dist")],
+  [SHELL_MOUNT, join(repo, "dist-shell")],
+];
 const port = Number(process.env["PORT"] ?? 4173);
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8" };
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".md": "text/markdown; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+};
 
 createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
@@ -15,11 +28,13 @@ createServer(async (request, response) => {
     response.writeHead(200).end("ok");
     return;
   }
-  if (!url.pathname.startsWith(MOUNT)) {
+  const mount = MOUNTS.find(([prefix]) => url.pathname.startsWith(prefix));
+  if (mount === undefined) {
     response.writeHead(404).end("Not found");
     return;
   }
-  const rel = decodeURIComponent(url.pathname.slice(MOUNT.length)) || "index.html";
+  const [prefix, root] = mount;
+  const rel = decodeURIComponent(url.pathname.slice(prefix.length)) || "index.html";
   const target = normalize(join(root, rel.endsWith("/") ? `${rel}index.html` : rel));
   if (target !== root && !target.startsWith(root + sep)) {
     response.writeHead(403).end("Forbidden");
@@ -36,4 +51,4 @@ createServer(async (request, response) => {
     console.error(error);
     response.writeHead(500).end("Server error");
   }
-}).listen(port, "127.0.0.1", () => console.log(`serving ${root} at http://127.0.0.1:${String(port)}${MOUNT}`));
+}).listen(port, "127.0.0.1", () => console.log(`serving dist at http://127.0.0.1:${String(port)}${MOUNT} and dist-shell at ${SHELL_MOUNT}`));

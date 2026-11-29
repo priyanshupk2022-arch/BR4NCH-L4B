@@ -1,4 +1,5 @@
 import "@branchlab/core/ui/tokens.css";
+import "@branchlab/core/ui/fonts.css";
 import "@branchlab/core/ui/base.css";
 import { opsarenaSeat } from "@branchlab/opsarena";
 import { talktrackSeat } from "@branchlab/talktrack";

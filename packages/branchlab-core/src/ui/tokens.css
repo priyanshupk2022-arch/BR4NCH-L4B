@@ -1,4 +1,4 @@
-/* Warm-ivory design tokens. Source: blueprint/06b-ui-design-and-motion.md section 2. */
+/* Warm-ivory design tokens. Source: blueprint/06b-ui-design-and-motion.md section 2. Values are exact; components never hardcode colours. */
 :root {
   color-scheme: light;
   --canvas: #F4F2EB;
@@ -115,4 +115,221 @@
   --ease-arrive: cubic-bezier(.16,1,.3,1);
   --ease-shift: cubic-bezier(.4,0,.2,1);
   --ease-down: cubic-bezier(.2,0,0,1);
+
+  /* Projection-to-presentation registry, 06b §2: 172 aliases. Mirrors src/ui/states.ts. */
+  /* shell */
+  --shell-first-visit: var(--ink);
+  --shell-returning: var(--ink);
+  --shell-active: var(--ink);
+  --shell-loading: var(--state-lag-pending);
+  --shell-empty: var(--state-open-unknown);
+  --shell-degraded: var(--state-degraded);
+  --shell-offline: var(--state-degraded);
+  --shell-error: var(--state-critical);
+  --shell-focused: var(--ink);
+  --shell-selected: var(--state-fork-active);
+  --shell-expanded: var(--ink);
+  --shell-collapsed: var(--ink);
+  --shell-available: var(--ink);
+  --shell-disabled-with-reason: var(--state-open-unknown);
+  --shell-editing: var(--ink);
+  --shell-preview: var(--state-armed-step-2);
+  --shell-committing: var(--state-time-committed);
+  --shell-accepted: var(--state-confirmed-evidence);
+  --shell-rejected: var(--state-critical);
+  --shell-duplicate-receipt: var(--state-confirmed-evidence);
+  --shell-stale-head: var(--state-degraded);
+  --shell-cancelled: var(--ink);
+  /* time */
+  --time-holding-for-input: var(--state-paused-reading);
+  --time-explicit-wait: var(--state-time-committed);
+  --time-acquiring: var(--state-time-committed);
+  --time-compulsory-busy: var(--state-lag-pending);
+  --time-measured-alert: var(--ink);
+  --time-reported-alert: var(--state-unverified-lead);
+  --time-possible-side-effect: var(--state-unverified-lead);
+  --time-active-lag: var(--state-lag-pending);
+  --time-pending: var(--state-lag-pending);
+  --time-effective: var(--state-confirmed-evidence);
+  --time-draining: var(--state-degraded);
+  --time-cooldown-until: var(--state-lag-pending);
+  --time-qualifying-window: var(--state-confirmed-evidence);
+  --time-verified-recovery: var(--state-nominal);
+  --time-lost-current-proof: var(--state-degraded);
+  --time-feature-off: var(--state-degraded);
+  --time-contained: var(--state-degraded);
+  --time-handoff: var(--state-promise-active);
+  --time-unresolved: var(--state-open-unknown);
+  --time-ended: var(--ink);
+  /* evidence */
+  --evidence-no-sample: var(--state-open-unknown);
+  --evidence-unknown: var(--state-open-unknown);
+  --evidence-observed-zero: var(--state-confirmed-evidence);
+  --evidence-fresh: var(--state-confirmed-evidence);
+  --evidence-stale: var(--state-degraded);
+  --evidence-historical: var(--ink);
+  --evidence-confirmed-evidence: var(--state-confirmed-evidence);
+  --evidence-unverified-lead: var(--state-unverified-lead);
+  --evidence-open-unknown: var(--state-open-unknown);
+  --evidence-offered: var(--state-unverified-lead);
+  --evidence-delivered: var(--state-confirmed-evidence);
+  --evidence-available: var(--ink);
+  --evidence-read: var(--ink);
+  --evidence-pinned-in-draft: var(--ink);
+  --evidence-cited-at-decision: var(--state-confirmed-evidence);
+  --evidence-unsupported-at-issue: var(--state-degraded);
+  --evidence-actor-authorized: var(--state-confirmed-evidence);
+  --evidence-missing-authority: var(--state-open-unknown);
+  --evidence-scope-limited: var(--ink);
+  --evidence-peer-report: var(--state-unverified-lead);
+  --evidence-measured-source: var(--state-confirmed-evidence);
+  --evidence-counterpart-context: var(--ink);
+  /* people */
+  --people-private-draft: var(--state-paused-reading);
+  --people-sent: var(--state-time-committed);
+  --people-delivered-to-recipient: var(--state-confirmed-evidence);
+  --people-delegated: var(--state-promise-active);
+  --people-pending-acknowledgement: var(--state-lag-pending);
+  --people-acknowledged-owner: var(--state-confirmed-evidence);
+  --people-due-later: var(--state-promise-active);
+  --people-due-now-inclusive: var(--state-promise-active);
+  --people-overdue: var(--state-promise-missed);
+  --people-kept-promise: var(--state-nominal);
+  --people-broken-promise: var(--state-promise-missed);
+  --people-correction-linked: var(--state-confirmed-evidence);
+  --people-renegotiated: var(--state-promise-active);
+  --people-repaired: var(--state-confirmed-evidence);
+  --people-unassigned: var(--state-open-unknown);
+  --people-unscheduled: var(--state-open-unknown);
+  --people-verified-close: var(--state-nominal);
+  --people-responsible-handoff: var(--state-promise-active);
+  /* grade */
+  --grade-cause-confirmed: var(--state-confirmed-evidence);
+  --grade-cause-suspected: var(--state-unverified-lead);
+  --grade-cause-unknown: var(--state-open-unknown);
+  --grade-partial-link: var(--state-unverified-lead);
+  --grade-missing-proof: var(--state-open-unknown);
+  --grade-met: var(--state-nominal);
+  --grade-partly-met: var(--state-degraded);
+  --grade-unmet: var(--state-critical);
+  --grade-not-assessed: var(--state-retired-readonly);
+  --grade-restored-with-ttr: var(--state-nominal);
+  --grade-not-restored: var(--state-open-unknown);
+  --grade-no-ttr: var(--state-open-unknown);
+  --grade-no-delivered-update: var(--state-open-unknown);
+  --grade-open-work: var(--state-open-unknown);
+  /* branch */
+  --branch-original: var(--ink);
+  --branch-active-branch: var(--state-fork-active);
+  --branch-inspected-boundary: var(--ink);
+  --branch-predecision: var(--state-fork-active);
+  --branch-tick-cursor: var(--ink);
+  --branch-endpoint: var(--ink);
+  --branch-forked-branch: var(--state-fork-active);
+  --branch-returned-copy: var(--state-fork-active);
+  --branch-detached-history: var(--state-retired-readonly);
+  --branch-common-prefix: var(--ink);
+  --branch-divergence: var(--state-fork-active);
+  --branch-no-changed-signal: var(--state-open-unknown);
+  --branch-uncovered-interval: var(--state-retired-readonly);
+  --branch-preparing-history: var(--state-lag-pending);
+  --branch-ready-to-play: var(--state-fork-active);
+  --branch-sealed: var(--state-retired-readonly);
+  --branch-revealed: var(--state-confirmed-evidence);
+  --branch-read-only-summary: var(--state-retired-readonly);
+  --branch-retired-edition: var(--state-retired-readonly);
+  --branch-fresh-start: var(--state-fork-active);
+  /* save */
+  --save-accepted-in-memory: var(--state-in-memory-unsaved);
+  --save-saving: var(--state-in-memory-unsaved);
+  --save-saved-on-device: var(--state-saved-local);
+  --save-session-only: var(--state-in-memory-unsaved);
+  --save-space-warning: var(--state-degraded);
+  --save-quota: var(--state-degraded);
+  --save-interrupted: var(--state-degraded);
+  --save-last-intact: var(--state-saved-local);
+  --save-offline-preparing: var(--state-lag-pending);
+  --save-offline-ready: var(--state-saved-local);
+  --save-incompatible: var(--state-retired-readonly);
+  --save-corrupt: var(--state-critical);
+  --save-matching-file-needed: var(--state-open-unknown);
+  --save-missing-or-expired: var(--state-open-unknown);
+  --save-access-denied: var(--state-retired-readonly);
+  --save-service-unconfigured: var(--state-retired-readonly);
+  --save-service-offline: var(--state-degraded);
+  --save-service-unavailable: var(--state-degraded);
+  --save-service-known-paused: var(--state-paused-reading);
+  --save-pending: var(--state-lag-pending);
+  --save-limit-reached: var(--state-degraded);
+  --save-retry-eligible: var(--ink);
+  --save-published-with-expiry: var(--state-confirmed-evidence);
+  --save-inline-ready: var(--state-confirmed-evidence);
+  --save-file-ready: var(--state-confirmed-evidence);
+  /* practice */
+  --practice-daily-first-attempt: var(--ink);
+  --practice-resumed-original: var(--ink);
+  --practice-practice-only: var(--ink);
+  --practice-solution-exposed: var(--state-degraded);
+  --practice-unreviewed: var(--state-open-unknown);
+  --practice-reviewed: var(--state-confirmed-evidence);
+  --practice-submission-preview: var(--state-armed-step-2);
+  --practice-opted-in: var(--state-confirmed-evidence);
+  --practice-verifying: var(--state-lag-pending);
+  --practice-verified: var(--state-confirmed-evidence);
+  --practice-already-submitted: var(--state-confirmed-evidence);
+  --practice-ineligible: var(--state-retired-readonly);
+  --practice-insufficient-metric-sample: var(--state-open-unknown);
+  --practice-comparable: var(--state-confirmed-evidence);
+  --practice-community-unavailable: var(--state-degraded);
+  --practice-rank-earned: var(--state-confirmed-evidence);
+  --practice-rank-condition-open: var(--state-open-unknown);
+  /* maker */
+  --maker-no-key: var(--state-open-unknown);
+  --maker-destination-reviewed: var(--state-armed-step-2);
+  --maker-generating: var(--state-lag-pending);
+  --maker-checking-local-stage: var(--state-lag-pending);
+  --maker-invalid-credential: var(--state-critical);
+  --maker-allowance-exhausted: var(--state-degraded);
+  --maker-provider-blocked-or-unreachable: var(--state-degraded);
+  --maker-timed-out: var(--state-degraded);
+  --maker-failed-condition: var(--state-critical);
+  --maker-budget-inconclusive: var(--state-open-unknown);
+  --maker-admitted-exact-instance: var(--state-confirmed-evidence);
+  --maker-private-unranked: var(--state-retired-readonly);
+  --maker-authorship-confirmed: var(--state-confirmed-evidence);
+  --maker-export-ready: var(--state-confirmed-evidence);
+}
+
+/* Forced colours: let the user agent choose colours, keep outlines, dashes, symbols and words (06b §2). */
+@media (forced-colors: active) {
+  :root {
+    --ink: CanvasText;
+    --ink-secondary: CanvasText;
+    --ink-caption: CanvasText;
+    --spruce: CanvasText;
+    --ochre: CanvasText;
+    --oxide: CanvasText;
+    --blue: LinkText;
+    --slate: CanvasText;
+    --control-edge: ButtonText;
+    --focus: Highlight;
+    --rule: CanvasText;
+    --rule-soft: CanvasText;
+    --action-fill: ButtonFace;
+    --action-ink: ButtonText;
+    --action-hover: ButtonFace;
+    --action-down: ButtonFace;
+    --link: LinkText;
+    --float-shadow: none;
+  }
+}
+
+/* Print on white with ink rules and direct labels (06b §2). */
+@media print {
+  :root {
+    --canvas: var(--float);
+    --sheet: var(--float);
+    --well: var(--float);
+    --float-shadow: none;
+  }
 }

@@ -8,3 +8,6 @@ export const opsarenaSeat: SeatModule = {
   route: "#/seat/opsarena",
   Component: OpsArenaSeat,
 };
+
+export { OpsArenaScreen } from "./screens/OpsArena.tsx";
+export type { OpsArenaScreenProps, OpsIntent } from "./screens/OpsArena.tsx";

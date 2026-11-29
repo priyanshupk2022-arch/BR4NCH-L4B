@@ -15,7 +15,7 @@ concurrency:
 jobs:
   gate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,7 +26,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run gate:m3
+      - run: npm run gate:m4
         env:
           BRANCHLAB_BROWSERS: chromium
           BRANCHLAB_PARITY_BROWSERS: chromium,firefox,webkit
@@ -40,4 +40,27 @@ jobs:
           path: |
             dist/offline/branchlab.html
             dist/edition-manifest.json
+            dist/licenses/
           if-no-files-found: error
+      - name: Upload the M4 QA shell portable test edition (visual fixtures, not a release)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: branchlab-qa-shell
+          path: |
+            dist-shell/offline/branchlab-shell.html
+            dist-shell/shell-manifest.json
+          if-no-files-found: error
+      - name: Upload visual captures of all seven screens
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-captures
+          path: visual-captures/
+          if-no-files-found: error
+      - name: Upload Playwright failure traces
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results
+          path: test-results/
+          if-no-files-found: ignore

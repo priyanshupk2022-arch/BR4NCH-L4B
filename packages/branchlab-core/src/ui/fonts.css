@@ -1,0 +1,63 @@
+/*
+ * Self-hosted faces (blueprint/06b-ui-design-and-motion.md §2 "Typography, files and stable first paint").
+ * Both files are unmodified upstream WOFF2 under the SIL Open Font License 1.1; notices live in
+ * packages/branchlab-core/assets/fonts/ and in the footer credits. No remote font CSS, API or CDN.
+ * font-display: optional plus preload means a face that misses first layout is never swapped in later.
+ */
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("../../assets/fonts/SourceSans3VF-Upright.ttf.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: optional;
+  size-adjust: 100%;
+  ascent-override: 100%;
+  descent-override: 32.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../../assets/fonts/IBMPlexMono-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: optional;
+  size-adjust: 100%;
+  ascent-override: 102.5%;
+  descent-override: 27.5%;
+  line-gap-override: 0%;
+}
+
+/* Metric-adjusted local fallbacks: same effective vertical metrics as the primary faces. */
+@font-face {
+  font-family: "BranchLab Arial";
+  src: local("Arial"), local("ArialMT");
+  font-style: normal;
+  font-weight: 200 549;
+  size-adjust: 92%;
+  ascent-override: 108.69565%;
+  descent-override: 35.43478%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "BranchLab Arial";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-style: normal;
+  font-weight: 550 900;
+  size-adjust: 92%;
+  ascent-override: 108.69565%;
+  descent-override: 35.43478%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "BranchLab Courier";
+  src: local("Courier New"), local("CourierNewPSMT");
+  font-style: normal;
+  font-weight: 400;
+  size-adjust: 100%;
+  ascent-override: 102.5%;
+  descent-override: 27.5%;
+  line-gap-override: 0%;
+}
