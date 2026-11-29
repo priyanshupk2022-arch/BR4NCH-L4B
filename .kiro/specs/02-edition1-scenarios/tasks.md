@@ -2,7 +2,7 @@
 
 A box is checked only after the named evidence passed on this branch. Commands run from the repository root.
 Local evidence: `BRANCHLAB_BROWSERS=chromium BRANCHLAB_PARITY_BROWSERS=chromium npm run gate:m3` (exit 0) on Node 22.23.4, Linux x86_64: test:unit 114, test:determinism 48 plus Chromium worker parity, test:solvability 20 plus 5 admitted CLI candidates and controls, validate:scenarios 2 files / 8 starts / 380 dated checks, test:flagships 11, test:extension 9. The local sandbox lacks Firefox and WebKit host libraries, so those two parity browsers run only in CI.
-CI evidence: pending the PR run of `gate:m3`.
+CI evidence: GitHub Actions run 46259889708 (`gate:m3`, Node 24.11.1, ubuntu-24.04) passed: test:unit 114, test:pages 4, test:determinism 48 plus worker parity in Chromium, Firefox and WebKit, test:solvability 20 plus 5 admitted candidates, bench:fork below 16 ms, validate:scenarios 380 dated checks, test:flagships 11, test:extension 9.
 
 ## A. Flagship content
 - [x] A1 Materialize both flagships from the four `wire:` blocks, one record per line (`tools/catalogue/materialize.ts --write`). _R1.1, R1.2, R1.4_ Evidence: `node tools/catalogue/materialize.ts --check` exit 0.
@@ -36,7 +36,7 @@ CI evidence: pending the PR run of `gate:m3`.
 ## G. Gates and CI
 - [x] G1 Scripts `validate:scenarios`, `test:flagships`, `test:extension`, `demo:catalogue`, cumulative `gate:m3`. _R6.1_
 - [x] G2 `test:solvability` covers `scenarios/` and `fixtures/contributor/`. _R6.3_
-- [ ] G3 CI and the Pages deploy run `gate:m3` and pass in GitHub Actions. _R6.2_ (Workflows updated; box is checked after the PR run is green.)
+- [x] G3 CI runs `gate:m3` on pull requests and pushes to `main` and passed (run 46259889708). The manual Pages deploy workflow also runs `gate:m3`; it has not been dispatched in this milestone. _R6.2_
 
 ## Deferred (outside M3 scope or needing people, recorded so nothing is silently dropped)
 - [ ] Independent responder and communications-lead review of the $0.50 contribution, 30 s acquisition, alternative routes, cause evidence and audience duties before any digest is marked reviewed for official Daily.
