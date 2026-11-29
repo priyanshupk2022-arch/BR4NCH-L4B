@@ -61,6 +61,8 @@ test.describe("fonts", () => {
     expect(await renderedFonts(page, "h1")).toEqual(["Source Sans 3"]);
     expect(await renderedFonts(page, ".bl-chip__verb")).toEqual(["IBM Plex Mono"]);
     await page.goto(`${SITE}#/seat/opsarena`);
+    // M5: the seat entry briefly shows "Opening a new run", then is replaced by the run desk. Measure the settled page.
+    await expect(page.locator(".bl-desk")).toBeVisible();
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
@@ -120,6 +122,7 @@ test.describe("offline single files from file:// with networking disabled", () =
       await context.setOffline(true);
       for (const hash of routes) {
         await page.goto(`file://${file}${hash}`);
+        if (label === "release edition" && hash.startsWith("#/seat/")) await expect(page.locator(".bl-desk")).toBeVisible();
         await expect(page.locator("h1")).toHaveCount(1);
         await page.evaluate(async () => {
           await document.fonts.ready;
@@ -142,6 +145,7 @@ test.describe("release site keeps M3 behaviour on the new design system", () => 
     await page.setViewportSize({ width: 360, height: 740 });
     for (const hash of ["#/", "#/seat/opsarena", "#/seat/talktrack", "#/import"]) {
       await page.goto(`${SITE}${hash}`);
+      if (hash.startsWith("#/seat/")) await expect(page.locator(".bl-desk")).toBeVisible();
       await expect(page.locator("h1")).toHaveCount(1);
       await expectNoOverflow(page, `site ${hash}`);
     }
