@@ -1,0 +1,12 @@
+{
+  "name": "@branchlab/opsarena",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@branchlab/core": "0.1.0",
+    "react": "19.2.0"
+  }
+}

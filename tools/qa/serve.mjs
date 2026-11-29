@@ -1,0 +1,39 @@
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { dirname, extname, join, normalize, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "dist");
+/** Serve dist under an arbitrary renamed subdirectory to prove the relative base. */
+export const MOUNT = "/renamed-project-path/";
+const port = Number(process.env["PORT"] ?? 4173);
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8" };
+
+createServer(async (request, response) => {
+  const url = new URL(request.url ?? "/", "http://localhost");
+  if (url.pathname === "/healthz") {
+    response.writeHead(200).end("ok");
+    return;
+  }
+  if (!url.pathname.startsWith(MOUNT)) {
+    response.writeHead(404).end("Not found");
+    return;
+  }
+  const rel = decodeURIComponent(url.pathname.slice(MOUNT.length)) || "index.html";
+  const target = normalize(join(root, rel.endsWith("/") ? `${rel}index.html` : rel));
+  if (target !== root && !target.startsWith(root + sep)) {
+    response.writeHead(403).end("Forbidden");
+    return;
+  }
+  try {
+    const body = await readFile(target);
+    response.writeHead(200, { "content-type": TYPES[extname(target)] ?? "application/octet-stream" }).end(body);
+  } catch (error) {
+    if (error && error.code === "ENOENT") {
+      response.writeHead(404).end("Not found");
+      return;
+    }
+    console.error(error);
+    response.writeHead(500).end("Server error");
+  }
+}).listen(port, "127.0.0.1", () => console.log(`serving ${root} at http://127.0.0.1:${String(port)}${MOUNT}`));
