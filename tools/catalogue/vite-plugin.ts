@@ -18,7 +18,8 @@ import type { Admission } from "../../packages/branchlab-core/src/content/admit.
 import { compileCatalogue, describeProblem } from "../../packages/branchlab-core/src/content/catalogue.ts";
 import type { CatalogueProblem } from "../../packages/branchlab-core/src/content/catalogue.ts";
 import type { PassReceipt } from "../../packages/branchlab-core/src/engine/validateSolvability.ts";
-import type { BuildReceipt, CatalogueModule } from "../../packages/branchlab-core/src/browser/catalogue.ts";
+import { receiptOf } from "../../packages/branchlab-core/src/browser/catalogue.ts";
+import type { CatalogueModule } from "../../packages/branchlab-core/src/browser/catalogue.ts";
 import { discoverScenarioSources } from "./discover.ts";
 import { reviewStatus } from "./review-registry.ts";
 
@@ -30,24 +31,6 @@ export interface CatalogueOptions {
   readonly root: string;
   /** Launch directory; defaults to `<root>/scenarios`. Tests point this at a disposable copy. */
   readonly dir?: string | undefined;
-}
-
-function receiptOf(contentHash: string, receipts: readonly PassReceipt[]): BuildReceipt {
-  return {
-    contentHash,
-    gateVersion: receipts[0]?.gateVersion ?? "",
-    review: reviewStatus(contentHash),
-    starts: receipts.map((r) => ({
-      id: r.startId,
-      checks: r.checks,
-      events: r.usage.events,
-      fuel: r.usage.fuel,
-      witnesses: r.witnesses.map((w) => ({ name: w.name, outcome: w.outcome, verifiedCause: w.verifiedCause })),
-      ablations: r.ablations.map((a) => ({ policy: a.policy, lost: a.lost, horizon: a.horizon })),
-      worsening: r.trap.worsening,
-      negativeControls: r.negativeControls.map((n) => n.name),
-    })),
-  };
 }
 
 /** Full-admission results by content hash; stage 1 and cross-file checks always rerun. */
@@ -68,7 +51,7 @@ export function buildCatalogueModule(options: CatalogueOptions): CatalogueModule
     admissions.set(e.contentHash, a);
     if (a.status === "admitted") {
       const receipts = a.verdicts.filter((v): v is PassReceipt => v.status === "pass");
-      files.push({ path: e.path, text: decoder.decode(src.bytes), receipt: receiptOf(e.contentHash, receipts) });
+      files.push({ path: e.path, text: decoder.decode(src.bytes), receipt: receiptOf(e.contentHash, receipts, reviewStatus(e.contentHash)) });
     } else if (a.status === "inconclusive") {
       problems.push({ path: e.path, stage: "budget", where: a.path, reason: a.reason, contentHash: a.contentHash });
     } else {

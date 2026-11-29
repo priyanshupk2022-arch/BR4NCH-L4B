@@ -61,6 +61,8 @@ test.describe("fonts", () => {
     expect(await renderedFonts(page, "h1")).toEqual(["Source Sans 3"]);
     expect(await renderedFonts(page, ".bl-chip__verb")).toEqual(["IBM Plex Mono"]);
     await page.goto(`${SITE}#/seat/opsarena`);
+    // M5: the seat entry briefly shows "Opening a new run", then is replaced by the run desk. Measure the settled page.
+    await expect(page.locator(".bl-desk")).toBeVisible();
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
@@ -120,6 +122,7 @@ test.describe("offline single files from file:// with networking disabled", () =
       await context.setOffline(true);
       for (const hash of routes) {
         await page.goto(`file://${file}${hash}`);
+        if (label === "release edition" && hash.startsWith("#/seat/")) await expect(page.locator(".bl-desk")).toBeVisible();
         await expect(page.locator("h1")).toHaveCount(1);
         await page.evaluate(async () => {
           await document.fonts.ready;
@@ -137,17 +140,21 @@ test.describe("offline single files from file:// with networking disabled", () =
 });
 
 test.describe("release site keeps M3 behaviour on the new design system", () => {
-  test("seat routes show the engine-backed picker, credits and no overflow at 360 px", async ({ page }) => {
+  test("seat routes show the live run desk, the engine-backed reference plays, credits and no overflow at 360 px", async ({ page }) => {
     const problems = watch(page);
     await page.setViewportSize({ width: 360, height: 740 });
     for (const hash of ["#/", "#/seat/opsarena", "#/seat/talktrack", "#/import"]) {
       await page.goto(`${SITE}${hash}`);
+      if (hash.startsWith("#/seat/")) await expect(page.locator(".bl-desk")).toBeVisible();
       await expect(page.locator("h1")).toHaveCount(1);
       await expectNoOverflow(page, `site ${hash}`);
     }
     await page.goto(`${SITE}#/seat/opsarena`);
+    await expect(page.locator(".bl-desk")).toBeVisible();
+    await expectNoOverflow(page, "site run desk");
+    await page.getByText("Reference plays · reveals a solution").click();
     await page.getByRole("button", { name: "Run checked witness" }).click();
-    await expect(page.getByRole("table")).toContainText("Time to restore");
+    await expect(page.getByRole("table").filter({ hasText: "Time to restore" })).toBeVisible();
     await page.getByText("Font licenses").click();
     await expect(page.getByText("Copyright 2010-2022 Adobe")).toBeVisible();
     await expect(page.getByText("IBM Corp. with Reserved Font Name")).toBeVisible();

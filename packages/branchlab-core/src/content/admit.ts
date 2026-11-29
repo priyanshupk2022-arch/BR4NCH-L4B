@@ -33,13 +33,27 @@ export function compileBytes(bytes: Uint8Array): { readonly ok: true; readonly c
   }
 }
 
-export function admitScenario(bytes: Uint8Array, limits: BudgetLimits = DEFAULT_LIMITS): Admission {
+export interface AdmissionStep {
+  readonly startId: string;
+  readonly index: number;
+  readonly total: number;
+}
+
+/**
+ * The admission gate as a sequence of per-start steps, so an interactive host can yield between
+ * starts (03 §4 cooperative batching). Same stages, budgets and verdicts as `admitScenario`.
+ */
+export function* admissionSteps(bytes: Uint8Array, limits: BudgetLimits = DEFAULT_LIMITS): Generator<AdmissionStep, Admission, void> {
   const compiled = compileBytes(bytes);
   if (!compiled.ok) return { status: "rejected", stage: compiled.stage, path: compiled.path, reason: compiled.reason, contentHash: compiled.contentHash, verdicts: [] };
   const c = compiled.compiled;
   const file = new Meter(limits);
   const verdicts: SolvabilityVerdict[] = [];
-  for (const start of c.doc.variation.starts) {
+  const starts = c.doc.variation.starts;
+  for (let k = 0; k < starts.length; k += 1) {
+    const start = starts[k];
+    if (start === undefined) break;
+    yield { startId: start.id, index: k, total: starts.length };
     const verdict = validateSolvability(c, start.id, limits, file);
     verdicts.push(verdict);
     if (verdict.status === "fail") {
@@ -52,4 +66,11 @@ export function admitScenario(bytes: Uint8Array, limits: BudgetLimits = DEFAULT_
     file.fileFuel = verdict.usage.fuel;
   }
   return { status: "admitted", compiled: c, contentHash: c.contentHash, verdicts };
+}
+
+export function admitScenario(bytes: Uint8Array, limits: BudgetLimits = DEFAULT_LIMITS): Admission {
+  const steps = admissionSteps(bytes, limits);
+  let step = steps.next();
+  while (step.done !== true) step = steps.next();
+  return step.value;
 }

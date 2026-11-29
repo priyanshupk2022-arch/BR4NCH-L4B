@@ -1,118 +1,443 @@
 import "@branchlab/core/ui/tokens.css";
 import "@branchlab/core/ui/fonts.css";
 import "@branchlab/core/ui/base.css";
+import "@branchlab/core/ui/screens.css";
 import { opsarenaSeat } from "@branchlab/opsarena";
 import { talktrackSeat } from "@branchlab/talktrack";
 import { loadCatalogue, seatCatalogue } from "@branchlab/core/catalogue";
-import { SeatFrame, Shell } from "@branchlab/core/ui";
+import type { CatalogueItem } from "@branchlab/core/catalogue";
+import { openIndexedDb } from "@branchlab/core/local";
+import { offlineStatus, offlineSupport, prepareOffline } from "@branchlab/core/offline";
+import type { OfflineState } from "@branchlab/core/offline";
+import { SessionStore, utcDateOf } from "@branchlab/core/session";
+import type { Entered, StoreSnapshot } from "@branchlab/core/session";
+import type { CommandResponse } from "@branchlab/core/engine";
+import { download } from "@branchlab/core/session/files";
+import { deskView, launcherView, managedRuns, primaryItem, runHref } from "@branchlab/core/session/views";
+import type { OfflineView, SeatInfo } from "@branchlab/core/session/views";
+import { ImportPanel, RunDesk, SeatFrame, Shell, StatusRegion } from "@branchlab/core/ui";
 import type { SeatModule } from "@branchlab/core/ui";
-import { StrictMode, useEffect, useRef, useState } from "react";
+import { Launcher } from "@branchlab/core/ui/screens";
+import { StrictMode, useEffect, useRef, useSyncExternalStore } from "react";
 import type { ReactNode, Ref } from "react";
 import { createRoot } from "react-dom/client";
 import scenarioModule from "virtual:branchlab-catalogue";
 import { parseHash, titleFor } from "./routes.ts";
-import type { Route } from "./routes.ts";
+import type { Route, SeatId } from "./routes.ts";
 
 const buildId = __BRANCHLAB_BUILD_ID__;
 const seats: readonly SeatModule[] = [opsarenaSeat, talktrackSeat];
+const seatInfos: readonly SeatInfo[] = seats.map((s) => ({ seat: s.seat, id: s.id, title: s.title, verb: s.verb, sentence: s.sentence, route: s.route }));
 /** Discovered from scenarios/*.scenario.json at build time and re-checked here; no per-file code. */
 const catalogue = loadCatalogue(scenarioModule);
+/** Installation base: stores are scoped to the directory that serves this page (03 §4). */
+const base = location.pathname.replace(/[^/]*$/, "");
+const lastSeatKey = `branchlab:${base}:lastSeat`;
 
-function Landing({ headingRef }: { readonly headingRef: Ref<HTMLHeadingElement> }) {
-  return (
-    <SeatFrame title="BranchLab" role="Edition 1 catalogue build" headingRef={headingRef}>
-      <p>Choose a seat. Both run in this one page and in the downloadable offline file.</p>
-      <ul className="bl-list">
-        {seats.map((seat) => {
-          const count = catalogue.items.filter((item) => item.seat === seat.seat).length;
-          return (
-            <li key={seat.id}>
-              <a href={seat.route}>{seat.title}</a> · {count === 1 ? "1 admitted case" : `${String(count)} admitted cases`}
-            </li>
-          );
-        })}
-        <li>
-          <a href="#/import">Import</a>
-        </li>
-      </ul>
-    </SeatFrame>
-  );
+/** Random v4-style identifier from the platform CSPRNG; identifiers never enter a digest. */
+function newId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = ((b[6] ?? 0) & 0x0f) | 0x40;
+  b[8] = ((b[8] ?? 0) & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-function ImportView({ headingRef, notice }: { readonly headingRef: Ref<HTMLHeadingElement>; readonly notice?: ReactNode }) {
-  return (
-    <SeatFrame title={notice === undefined ? "Import" : "Shared link unavailable"} role="Local import" headingRef={headingRef}>
-      {notice}
-      <p>Importing scenarios and runs arrives in a later milestone. Your local play is not affected.</p>
-      <p>
-        <a href="#/">Return to the seats</a>
-      </p>
-    </SeatFrame>
-  );
-}
+const store = new SessionStore({
+  base,
+  catalogue,
+  now: () => Date.now(),
+  utcDate: () => utcDateOf(Date.now()),
+  newId,
+  openDevice: () => openIndexedDb(base),
+  yieldToHost: () => new Promise((resolve) => setTimeout(resolve, 0)),
+});
 
-function NotFound({ headingRef, hash }: { readonly headingRef: Ref<HTMLHeadingElement>; readonly hash: string }) {
-  return (
-    <SeatFrame title="Page not found" role="Unknown address" headingRef={headingRef}>
-      <p>
-        No page matches <code className="bl-mono">{hash}</code>.
-      </p>
-      <p>
-        <a href="#/">Return to the seats</a>
-      </p>
-    </SeatFrame>
-  );
-}
+// ---------------------------------------------------------------- preferences (03 §4: last seat only)
 
-function renderRoute(route: Route, headingRef: Ref<HTMLHeadingElement>): ReactNode {
-  switch (route.kind) {
-    case "landing":
-      return <Landing headingRef={headingRef} />;
-    case "seat": {
-      const seat = seats.find((candidate) => candidate.id === route.seat);
-      if (seat === undefined) return <NotFound headingRef={headingRef} hash={`#/seat/${route.seat}`} />;
-      return <seat.Component headingRef={headingRef} buildId={buildId} catalogue={seatCatalogue(catalogue, seat.seat)} />;
-    }
-    case "import":
-      return <ImportView headingRef={headingRef} />;
-    case "shared":
-      return (
-        <ImportView
-          headingRef={headingRef}
-          notice={<p>This shared link cannot be opened here. Use local import instead.</p>}
-        />
-      );
-    case "not-found":
-      return <NotFound headingRef={headingRef} hash={route.hash} />;
+function readLastSeat(): SeatId | null {
+  try {
+    const value = localStorage.getItem(lastSeatKey);
+    return value === "opsarena" || value === "talktrack" ? value : null;
+  } catch (error) {
+    // 03 §4: denied preferences fall back to defaults. The launcher then orders seats as shipped.
+    if (error instanceof DOMException) return null;
+    throw error;
   }
 }
 
+function writeLastSeat(seat: SeatId): void {
+  try {
+    localStorage.setItem(lastSeatKey, seat);
+  } catch (error) {
+    // 03 §4: a preference that cannot be stored changes nothing but launcher order.
+    if (!(error instanceof DOMException)) throw error;
+  }
+}
+
+// ---------------------------------------------------------------- offline status
+
+let offline: OfflineState = offlineSupport() === "portable" ? { state: "portable" } : { state: "available", detail: null };
+const offlineListeners = new Set<() => void>();
+function setOffline(next: OfflineState): void {
+  offline = next;
+  for (const l of offlineListeners) l();
+}
+const offlineStore = {
+  subscribe: (l: () => void) => {
+    offlineListeners.add(l);
+    return () => offlineListeners.delete(l);
+  },
+  get: () => offline,
+};
+offlineStatus(buildId).then(setOffline, (error: unknown) => setOffline({ state: "failed", detail: error instanceof Error ? error.message : String(error) }));
+
+function offlineView(state: OfflineState): OfflineView {
+  const edition = "Edition 1";
+  switch (state.state) {
+    case "portable":
+      return { state: "portable", edition };
+    case "ready":
+      return { state: "ready", edition: `${edition} · build ${state.buildId}` };
+    case "preparing":
+      return { state: "preparing", edition, detail: "checking every file of this build" };
+    case "available":
+      return state.detail === null ? { state: "available", edition } : { state: "available", edition, detail: state.detail };
+    case "failed":
+      return { state: "failed", edition, detail: state.detail };
+    case "unsupported":
+      return { state: "unsupported", edition, detail: state.detail };
+  }
+}
+
+// ---------------------------------------------------------------- router
+
+interface View {
+  readonly route: Route;
+  readonly branchId: string | null;
+  readonly requested: number | null;
+  readonly pending: string | null;
+  readonly error: string | null;
+}
+
+let view: View = { route: parseHash(location.hash), branchId: null, requested: null, pending: "Opening", error: null };
+let navigated = false;
+let token = 0;
+const viewListeners = new Set<() => void>();
+function setView(next: View): void {
+  view = next;
+  for (const l of viewListeners) l();
+}
+const viewStore = {
+  subscribe: (l: () => void) => {
+    viewListeners.add(l);
+    return () => viewListeners.delete(l);
+  },
+  get: () => view,
+};
+
+function seatModule(id: SeatId): SeatModule | undefined {
+  return seats.find((s) => s.id === id);
+}
+
+function enterRun(entered: Entered): void {
+  const hash = runHref(entered.branchId, entered.index);
+  history.replaceState(null, "", hash);
+  void resolve(hash);
+}
+
+async function resolve(hash: string): Promise<void> {
+  const mine = (token += 1);
+  const route = parseHash(hash);
+  const stale = () => mine !== token;
+  switch (route.kind) {
+    case "seat":
+    case "case":
+    case "daily": {
+      setView({ route, branchId: null, requested: null, pending: "Opening a new run at 0:00", error: null });
+      await store.open();
+      if (stale()) return;
+      writeLastSeat(route.seat);
+      const module = seatModule(route.seat);
+      if (module === undefined) return;
+      if (route.kind === "daily") {
+        const entered = await store.enterDaily(module.seat, route.practice);
+        if (stale()) return;
+        if ("error" in entered) setView({ route, branchId: null, requested: null, pending: null, error: entered.error });
+        else enterRun(entered);
+        return;
+      }
+      let item: CatalogueItem | undefined;
+      if (route.kind === "seat") item = primaryItem(store.getSnapshot(), module.seat, store.daily());
+      else item = store.getSnapshot().catalogue.items.find((i) => i.scenarioId === route.scenarioId && i.scenarioVersion === route.revision && i.seat === module.seat);
+      if (item === undefined) {
+        const what = route.kind === "case" ? `Case ${route.scenarioId} revision ${route.revision} for ${module.title}` : `An admitted ${module.title} case`;
+        setView({ route, branchId: null, requested: null, pending: null, error: `${what} is not installed on this device. Import the matching scenario file, or start a fresh run from the launcher.` });
+        return;
+      }
+      const seed = route.kind === "case" ? route.seed : null;
+      const start = seed === null ? item.starts[0] : item.starts.find((s) => s.seed === seed);
+      if (start === undefined) {
+        setView({ route, branchId: null, requested: null, pending: null, error: `Seed ${seed ?? ""} is not an admitted start of ${item.scenarioId}. Choose another variation.` });
+        return;
+      }
+      enterRun(store.startRun({ item, startId: start.id, mode: route.kind === "case" && route.replay ? "replay" : "standard", daily: null }));
+      return;
+    }
+    case "run": {
+      setView({ route, branchId: route.branchId, requested: route.index, pending: "Opening this run", error: null });
+      const entered = await store.openBranch(route.branchId);
+      if (stale()) return;
+      setView({ route, branchId: route.branchId, requested: route.index, pending: null, error: entered === null ? store.getSnapshot().recoveries.get(route.branchId)?.reason ?? "This run could not be opened." : null });
+      return;
+    }
+    default:
+      setView({ route, branchId: null, requested: null, pending: null, error: null });
+      await store.open();
+  }
+}
+
+window.addEventListener("hashchange", () => {
+  navigated = true;
+  void resolve(location.hash);
+});
+void resolve(location.hash);
+
+// ---------------------------------------------------------------- actions
+
+function requestId(): string {
+  return newId();
+}
+
+/** Keep `#/run/<branch>/<index>` on the playing head so reload resumes the exact cursor (06a §4). */
+function followHead(response: CommandResponse): void {
+  if (!response.ok || response.kind !== "input") return;
+  const hash = runHref(response.branchId, response.index);
+  if (location.hash === hash) return;
+  history.replaceState(null, "", hash);
+  setView({ ...view, route: parseHash(hash), requested: response.index });
+}
+
+async function exportRun(runId: string): Promise<void> {
+  const file = await store.exportRun(runId);
+  if (file !== null) download(file);
+}
+
+function exportLatest(snapshot: StoreSnapshot): void {
+  const latest = snapshot.history.runs[0];
+  if (latest !== undefined) void exportRun(latest.runId);
+}
+
+function prepare(): void {
+  setOffline({ state: "preparing" });
+  prepareOffline(buildId).then(setOffline, (error: unknown) => setOffline({ state: "failed", detail: error instanceof Error ? error.message : String(error) }));
+}
+
+// ---------------------------------------------------------------- views
+
+function Frame({ headingRef, title, role, children }: { readonly headingRef: Ref<HTMLHeadingElement>; readonly title: string; readonly role: string; readonly children: ReactNode }) {
+  return (
+    <SeatFrame title={title} role={role} headingRef={headingRef}>
+      {children}
+    </SeatFrame>
+  );
+}
+
+function LocalExits() {
+  return (
+    <ul className="bl-list">
+      <li>
+        <a href="#/import">Import a replay or scenario file</a>
+      </li>
+      {seats.map((s) => (
+        <li key={s.id}>
+          <a href={s.route}>Start {s.title} at 0:00</a>
+        </li>
+      ))}
+      <li>
+        <a href="#/">Return to the launcher</a>
+      </li>
+    </ul>
+  );
+}
+
+function SeatRun({ snapshot, current, headingRef }: { readonly snapshot: StoreSnapshot; readonly current: View; readonly headingRef: Ref<HTMLHeadingElement> }) {
+  const desk = current.branchId === null ? null : deskView(snapshot, current.branchId, seatInfos, store.daily(), current.requested);
+  if (desk === null) {
+    if (current.error !== null) {
+      return (
+        <Frame headingRef={headingRef} title="This run can’t be opened here" role="Local run">
+          <p className="bl-alert">{current.error}</p>
+          <LocalExits />
+        </Frame>
+      );
+    }
+    return (
+      <Frame headingRef={headingRef} title="Opening run" role="Local run">
+        <p>Reading and verifying the saved decisions on this device.</p>
+      </Frame>
+    );
+  }
+  const run = snapshot.runs.get(desk.runId);
+  const seat = seats.find((s) => s.seat === run?.record.start[9]);
+  if (run === undefined || seat === undefined) return null;
+  const branchId = desk.branchId;
+  const handlers = {
+    onAct: (actionId: string, head: string) => followHead(store.issue(branchId, head, actionId, {}, requestId())),
+    onWait: (head: string) => followHead(store.issue(branchId, head, "wait", { ticks: 1 }, requestId())),
+    onRead: (ref: readonly [number, number, number, number], head: string) => followHead(store.issue(branchId, head, "read", { ref: [...ref] }, requestId())),
+    onFinish: (intent: "close" | "handoff" | "unresolved", head: string) => followHead(store.issue(branchId, head, "finish", { intent }, requestId())),
+    onForkBefore: (decision: number, head: string) => {
+      const out = store.forkBefore(branchId, head, decision, requestId());
+      if (out.ok) {
+        navigated = true;
+        location.hash = runHref(out.branchId, out.index);
+      }
+    },
+    onExport: () => void exportRun(desk.runId),
+    onRetry: () => void store.retrySaving(),
+    onReloadSaved: () => {
+      void store.reloadSaved(desk.runId).then(() => resolve(location.hash));
+    },
+    onKeepMine: () => {
+      void store.keepAsBranch(branchId).then((entered) => {
+        if (entered !== null) location.hash = runHref(entered.branchId, entered.index);
+      });
+    },
+    onStartCase: (contentHash: string, startId: string) => {
+      const item = snapshot.catalogue.items.find((i) => i.contentHash === contentHash);
+      if (item === undefined) return;
+      const entered = store.startRun({ item, startId, mode: "standard", daily: null });
+      navigated = true;
+      location.hash = runHref(entered.branchId, entered.index);
+    },
+    onExportScenario: (contentHash: string) => {
+      const item = snapshot.catalogue.items.find((i) => i.contentHash === contentHash);
+      if (item !== undefined) download(store.exportScenario(item));
+    },
+    onExportPack: () => download(store.exportPack(snapshot.catalogue.items)),
+  };
+  return (
+    <seat.Component
+      headingRef={headingRef}
+      buildId={buildId}
+      catalogue={seatCatalogue(snapshot.catalogue, seat.seat)}
+      desk={<RunDesk key={branchId} view={desk} handlers={handlers} />}
+      onReveal={(item, startId) => store.recordExposure(item, startId)}
+    />
+  );
+}
+
+function renderRoute(snapshot: StoreSnapshot, current: View, headingRef: Ref<HTMLHeadingElement>): ReactNode {
+  const route = current.route;
+  switch (route.kind) {
+    case "landing":
+      return (
+        <Launcher
+          view={launcherView(snapshot, seatInfos, store.daily(), offlineView(offline), (() => {
+            const last = readLastSeat();
+            return last === null ? null : seatModule(last)?.seat ?? null;
+          })())}
+          headingRef={headingRef}
+          status={snapshot.announce.text}
+          onExport={() => exportLatest(snapshot)}
+          local={{
+            runs: managedRuns(snapshot, seatInfos),
+            problems: snapshot.history.problems,
+            onExportRun: (runId) => void exportRun(runId),
+            onDeleteRun: (runId) => void store.deleteRun(runId),
+            onRetry: () => void store.retrySaving(),
+            onFreeSpace: () => void store.freeSpace(),
+            onPrepareOffline: prepare,
+            portableHref: offline.state === "portable" ? null : "./offline/branchlab.html",
+          }}
+        />
+      );
+    case "seat":
+    case "case":
+    case "daily": {
+      const title = titleFor(route);
+      return (
+        <Frame headingRef={headingRef} title={title} role={route.kind === "daily" ? "Daily seeded outage" : "New run"}>
+          {current.error === null ? <p>{current.pending ?? "Opening"}</p> : (
+            <>
+              <p className="bl-alert">{current.error}</p>
+              <LocalExits />
+            </>
+          )}
+        </Frame>
+      );
+    }
+    case "run":
+      return <SeatRun snapshot={snapshot} current={current} headingRef={headingRef} />;
+    case "import":
+      return (
+        <Frame headingRef={headingRef} title="Import" role="Local import">
+          <p>Replays, packs and scenario files are checked on this device before they join it. Nothing is uploaded.</p>
+          <ImportPanel preview={(bytes) => store.preview(bytes)} importBytes={(bytes, progress) => store.importFile(bytes, progress)} runHref={runHref} />
+        </Frame>
+      );
+    case "shared":
+      return (
+        <Frame headingRef={headingRef} title="Shared link unavailable" role="Local import">
+          <p>This shared link cannot be opened here. Import the sender’s replay file instead, or start a local seat.</p>
+          <ImportPanel preview={(bytes) => store.preview(bytes)} importBytes={(bytes, progress) => store.importFile(bytes, progress)} runHref={runHref} />
+          <LocalExits />
+        </Frame>
+      );
+    case "not-found":
+      return (
+        <Frame headingRef={headingRef} title="Page not found" role="Unknown address">
+          <p>
+            No page matches <code className="bl-mono">{route.hash}</code>.
+          </p>
+          <p>
+            <a href="#/">Return to the seats</a>
+          </p>
+        </Frame>
+      );
+  }
+}
+
+function documentTitle(snapshot: StoreSnapshot, current: View): string {
+  if (current.route.kind !== "run" || current.branchId === null) return titleFor(current.route);
+  const desk = deskView(snapshot, current.branchId, seatInfos, null, null);
+  if (desk === null) return "Run";
+  return `${desk.header.seatTitle} · ${desk.header.playing.name} · ${desk.terminal ? "Finished" : "Playing"}`;
+}
+
 function App() {
-  const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const current = useSyncExternalStore(viewStore.subscribe, viewStore.get);
+  useSyncExternalStore(offlineStore.subscribe, offlineStore.get);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const navigated = useRef(false);
+  const title = documentTitle(snapshot, current);
 
   useEffect(() => {
-    const onHashChange = () => {
-      navigated.current = true;
-      setRoute(parseHash(window.location.hash));
+    document.title = `${title} · BranchLab`;
+  }, [title]);
+
+  useEffect(() => {
+    if (navigated) headingRef.current?.focus();
+  }, [current.route, current.branchId]);
+
+  useEffect(() => {
+    if (!snapshot.unsaved) return undefined;
+    const guard = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
     };
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
-  }, []);
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [snapshot.unsaved]);
 
-  useEffect(() => {
-    document.title = `${titleFor(route)} · BranchLab`;
-    if (navigated.current) headingRef.current?.focus();
-  }, [route]);
-
+  const route = current.route;
   const nav = (
     <>
       <a href="#/" aria-current={route.kind === "landing" ? "page" : undefined}>
         Home
       </a>
       {seats.map((seat) => (
-        <a key={seat.id} href={seat.route} aria-current={route.kind === "seat" && route.seat === seat.id ? "page" : undefined}>
+        <a key={seat.id} href={seat.route}>
           {seat.title}
         </a>
       ))}
@@ -124,7 +449,8 @@ function App() {
 
   return (
     <Shell buildId={buildId} nav={nav}>
-      {renderRoute(route, headingRef)}
+      {renderRoute(snapshot, current, headingRef)}
+      {route.kind === "landing" ? null : <StatusRegion message={snapshot.announce.text} />}
     </Shell>
   );
 }

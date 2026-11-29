@@ -8,6 +8,11 @@
     "./engine": "./src/engine/index.ts",
     "./content": "./src/content/index.ts",
     "./catalogue": "./src/browser/catalogue.ts",
+    "./local": "./src/local/index.ts",
+    "./session": "./src/browser/session/index.ts",
+    "./session/views": "./src/browser/session/views.ts",
+    "./session/files": "./src/browser/session/files.ts",
+    "./offline": "./src/browser/offline.ts",
     "./ui": "./src/ui/index.ts",
     "./ui/screens": "./src/ui/screens/index.ts",
     "./ui/tokens.css": "./src/ui/tokens.css",
@@ -18,6 +23,7 @@
   "dependencies": {
     "d3-scale": "4.0.2",
     "d3-shape": "3.2.0",
+    "fflate": "0.8.2",
     "react": "19.2.0"
   }
 }

@@ -65,7 +65,12 @@ test.describe("rendered contrast on every screen and state", () => {
     for (const hash of ["#/", "#/seat/opsarena", "#/seat/talktrack", "#/import", "#/s/expired"]) {
       await page.goto(`${SITE}${hash}`);
       await expect(page.locator("h1")).toHaveCount(1);
-      if (hash === "#/seat/opsarena") await page.getByRole("button", { name: "Run checked witness" }).click();
+      if (hash.startsWith("#/seat/")) await page.locator(".bl-desk").waitFor();
+      if (hash === "#/seat/opsarena") {
+        await page.getByText("Reference plays · reveals a solution").click();
+        await page.getByRole("button", { name: "Run checked witness" }).click();
+        await page.getByRole("button", { name: "Review finish" }).click();
+      }
       await page.getByText("Font licenses").click();
       expect(await auditContrast(page), hash).toEqual([]);
     }

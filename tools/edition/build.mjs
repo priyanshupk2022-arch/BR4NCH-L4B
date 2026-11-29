@@ -27,6 +27,10 @@ run("vite build", process.execPath, [join(root, "node_modules", "vite", "bin", "
   NODE_ENV: "production",
 });
 
+run("service worker", process.execPath, [join(root, "node_modules", "vite", "bin", "vite.js"), "build", "-c", "vite.sw.config.ts", "--logLevel", "warn"], {
+  NODE_ENV: "production",
+});
+
 stampIndex(dist, buildId);
 makePortable(dist);
 

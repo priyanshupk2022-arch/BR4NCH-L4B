@@ -36,7 +36,12 @@
     "test:visual": "playwright test -c playwright.ui.config.ts tests/ui/shell.spec.ts tests/ui/motion.spec.ts",
     "test:contrast": "playwright test -c playwright.ui.config.ts tests/ui/contrast.spec.ts",
     "test:break-ui": "playwright test -c playwright.ui.config.ts tests/ui/break-ui.spec.ts",
-    "gate:m4": "node tools/qa/gate.mjs m4"
+    "gate:m4": "node tools/qa/gate.mjs m4",
+    "test:storage": "vitest run tests/local/store.test.ts tests/local/journal.test.ts tests/local/migrate.test.ts && playwright test -c playwright.local.config.ts tests/local/persistence.spec.ts",
+    "test:daily": "vitest run tests/local/daily.test.ts && playwright test -c playwright.local.config.ts tests/local/daily.spec.ts",
+    "test:offline": "playwright test -c playwright.local.config.ts tests/local/offline.spec.ts",
+    "test:packs": "vitest run tests/local/portable.test.ts tests/local/pack.test.ts && playwright test -c playwright.local.config.ts tests/local/import.spec.ts",
+    "gate:m5": "node tools/qa/gate.mjs m5"
   },
   "dependencies": {
     "react": "19.2.0",

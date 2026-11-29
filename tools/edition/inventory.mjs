@@ -25,6 +25,7 @@ const SOURCE_ROOT_FILES = [
   "tsconfig.base.json",
   "tsconfig.json",
   "vite.config.ts",
+  "vite.sw.config.ts",
 ];
 const SOURCE_TREES = ["apps", "packages", "scenarios", "tools/edition"];
 

@@ -34,7 +34,7 @@ describe("core subpath boundary", () => {
   };
 
   it("declares explicit engine and ui subpaths and no root export", () => {
-    expect(Object.keys(manifest.exports)).toEqual(expect.arrayContaining(["./engine", "./ui"]));
+    expect(Object.keys(manifest.exports)).toEqual(expect.arrayContaining(["./engine", "./ui", "./local", "./session", "./offline"]));
     expect(manifest.exports["."]).toBeUndefined();
   });
 
@@ -60,7 +60,7 @@ describe("core subpath boundary", () => {
       for (const name of readdirSync(base)) {
         const file = join(base, name);
         if (!statSync(file).isFile() || !file.endsWith(".ts")) continue;
-        for (const spec of specifiers(file)) expect(spec).not.toMatch(/ui|react|browser/);
+        for (const spec of specifiers(file)) expect(spec).not.toMatch(/ui|react|browser|local/);
       }
     }
   });
