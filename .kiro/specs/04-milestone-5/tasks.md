@@ -3,6 +3,8 @@
 A box is checked only after the named evidence passed on this branch. Commands run from the repository root.
 Founder gate H1 (M4 rendered screens) was signed off by the founder on the passing M4 Playwright visual, contrast and layout gate before this work started.
 Local evidence: `BRANCHLAB_BROWSERS=chromium BRANCHLAB_PARITY_BROWSERS=chromium npm run gate:m5` (exit 0, build `11a3533b30f0`) on Node 22.23.4, Linux x86_64, Chromium 141 headless shell: test:unit 261 in 17 files, test:pages 4, test:determinism 48 plus Chromium worker parity, test:solvability 20 plus 5 admitted candidates, bench:fork (hot fork p95 2.007 ms, worst 3.025 ms), validate:scenarios, test:flagships 11, test:extension 9, demo:shell, test:visual 35, test:contrast 44, test:break-ui 12, test:storage 21 Vitest + 12 Playwright, test:daily 4 + 4, test:offline 4, test:packs 9 + 5. The sandbox has no Firefox or WebKit host libraries, so those parity browsers run only in CI.
+CI evidence: GitHub Actions run 46287026569 (`gate:m5`, Node 24.11.1, ubuntu-24.04, commit dbc1373, build `11a3533b30f0`) passed: test:unit 261, test:pages 4, test:determinism 48 plus worker parity in Chromium, Firefox and WebKit, test:solvability 20, bench:fork (hot fork p95 2.729 ms, worst 3.594 ms), test:flagships 11, test:extension 9, test:visual 35, test:contrast 44, test:break-ui 12, test:storage 21 + 12, test:daily 4 + 4, test:offline 4, test:packs 9 + 5. Artifacts: `branchlab-edition`, `branchlab-qa-shell`, `visual-captures`.
+CI history: run 46286364104 failed in test:visual because the M4 fonts test read the h1 of the transient "Opening a new run" frame, which the run desk then replaced (strike 1 of 3; fixed in dbc1373 by waiting for the settled desk).
 
 ## A. Local store and journal
 - [x] A1 `local/journal.ts`: record types, strict decoders, commit plans, chain verification, checkpoints at start, every 32nd decision and heads. _R2.1, R2.4, R3.1_ Evidence: `tests/local/journal.test.ts` (chain walk, missing/altered/reindexed decision, foreign start, cadence, decoders); `tests/local/store.test.ts` "writes start, every-32 and current/prior head checkpoints only" (33 decisions → `start:0`, `every-32:32`, `head:33`).
@@ -32,7 +34,7 @@ Local evidence: `BRANCHLAB_BROWSERS=chromium BRANCHLAB_PARITY_BROWSERS=chromium 
 ## F. Isolation, tests, gate and CI
 - [x] F1 Engine isolation and pure `local/` checks. _R10.1, R10.2_ Evidence: `tests/unit/boundary.test.ts`, `tests/unit/engine-boundary.test.ts`, `tests/local/journal.test.ts` "purity of the local codecs", ESLint engine rules.
 - [x] F2 `test:storage`, `test:daily`, `test:offline`, `test:packs` and cumulative `gate:m5`. _R11.1, R11.2_ Evidence: local `gate:m5` exit 0 above.
-- [ ] F3 CI runs `gate:m5` on pull requests and pushes to `main`; the Pages workflow builds with `gate:m5`. _R11.3_ Workflows updated; checked only after the pull-request run passes.
+- [x] F3 CI runs `gate:m5` on pull requests and pushes to `main`; the Pages workflow builds with `gate:m5`. _R11.3_ Evidence: run 46287026569 passed (see CI evidence above). The manual Pages deploy workflow also runs `gate:m5`; it was not dispatched in this milestone.
 
 ## Deferred (outside M5 scope or needing people, recorded so nothing is silently dropped)
 - [ ] The worker-backed engine adapter and the wired war room/studio (M6, M7). M5 runs the same pure engine in-process through the gateway, with cooperative yielding during admission.
