@@ -30,6 +30,8 @@ jobs:
         env:
           BRANCHLAB_BROWSERS: chromium
           BRANCHLAB_PARITY_BROWSERS: chromium,firefox,webkit
+      - name: Engine demo (reference fixture, forks at 1:30, broken witness)
+        run: npm run demo:engine
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: branchlab-edition
