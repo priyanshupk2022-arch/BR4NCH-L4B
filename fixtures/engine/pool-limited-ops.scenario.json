@@ -1,0 +1,2229 @@
+{
+  "formatVersion": 1,
+  "scenarioId": "engine-pool-ops",
+  "scenarioVersion": "1.0.0",
+  "incidentId": "checkout-pool-fixture",
+  "seat": "ops",
+  "engineCompatibility": "1.0.0",
+  "generatorVersion": "1.0.0",
+  "rubricVersion": "1.0.0",
+  "author": "BranchLab contributors",
+  "license": "MIT",
+  "licenseNotice": "MIT License. Copyright (c) 2026 BranchLab contributors. Permission is hereby granted, free of charge, to any person obtaining a copy of this fixture, to deal in it without restriction, subject to the MIT License text in the repository LICENSE file.",
+  "fictionalSourceNote": "Fictional engine fixture reproducing blueprint/04 §4 and §5 worked figures. Not an Edition-1 flagship scenario.",
+  "objective": "Restore regional checkout with verified customer and pool windows.",
+  "common": {
+    "tickMs": 30000,
+    "horizon": 16,
+    "roles": [
+      {
+        "id": "comms-lead",
+        "seat": "talk",
+        "can": [
+          "assign-update",
+          "send-update"
+        ],
+        "approves": []
+      },
+      {
+        "id": "ops-lead",
+        "seat": "ops",
+        "can": [
+          "bypass",
+          "compare-revision",
+          "probe-pool",
+          "probe-region",
+          "rollback",
+          "scale-up"
+        ],
+        "approves": []
+      },
+      {
+        "id": "sales-vp",
+        "seat": null,
+        "can": [
+          "ack-assignment"
+        ],
+        "approves": []
+      },
+      {
+        "id": "support-liaison",
+        "seat": null,
+        "can": [
+          "ack-assignment",
+          "send-update"
+        ],
+        "approves": []
+      }
+    ],
+    "entities": [
+      {
+        "id": "checkout",
+        "kind": "service",
+        "label": "Checkout service",
+        "scope": "shoppers"
+      },
+      {
+        "id": "checkout-pool",
+        "kind": "pool",
+        "label": "Checkout database connection pool",
+        "scope": "shoppers"
+      },
+      {
+        "id": "checkout-queue",
+        "kind": "queue",
+        "label": "Checkout order queue",
+        "scope": "shoppers"
+      },
+      {
+        "id": "comms-lead",
+        "kind": "role",
+        "label": "Communications lead",
+        "scope": "responders"
+      },
+      {
+        "id": "customers",
+        "kind": "group",
+        "label": "Shoppers",
+        "scope": "shoppers"
+      },
+      {
+        "id": "ops-lead",
+        "kind": "role",
+        "label": "Incident commander (operations)",
+        "scope": "responders"
+      },
+      {
+        "id": "payments",
+        "kind": "service",
+        "label": "Payment authorization dependency",
+        "scope": "shoppers"
+      },
+      {
+        "id": "recommendations",
+        "kind": "feature",
+        "label": "Checkout recommendations panel",
+        "scope": "shoppers"
+      },
+      {
+        "id": "revision",
+        "kind": "clue",
+        "label": "Release 4.2 configuration",
+        "scope": "checkout"
+      },
+      {
+        "id": "sales",
+        "kind": "group",
+        "label": "Sales leadership",
+        "scope": "sales-team"
+      },
+      {
+        "id": "sales-vp",
+        "kind": "role",
+        "label": "Vice president of sales",
+        "scope": "sales-team"
+      },
+      {
+        "id": "support",
+        "kind": "group",
+        "label": "Support desk",
+        "scope": "support-team"
+      },
+      {
+        "id": "support-liaison",
+        "kind": "role",
+        "label": "Support liaison",
+        "scope": "support-team"
+      },
+      {
+        "id": "team",
+        "kind": "group",
+        "label": "Responder team",
+        "scope": "responders"
+      }
+    ],
+    "edges": [
+      {
+        "from": "checkout",
+        "to": "payments",
+        "kind": "depends"
+      },
+      {
+        "from": "comms-lead",
+        "to": "customers",
+        "kind": "informs"
+      },
+      {
+        "from": "comms-lead",
+        "to": "sales",
+        "kind": "informs"
+      },
+      {
+        "from": "comms-lead",
+        "to": "support",
+        "kind": "informs"
+      },
+      {
+        "from": "revision",
+        "to": "checkout-pool",
+        "kind": "evidences"
+      },
+      {
+        "from": "sales-vp",
+        "to": "sales",
+        "kind": "owns"
+      },
+      {
+        "from": "support-liaison",
+        "to": "customers",
+        "kind": "informs"
+      }
+    ],
+    "registers": [
+      {
+        "id": "base-ms",
+        "entity": "checkout",
+        "unit": "ms",
+        "min": 0,
+        "max": 120000,
+        "initial": 100,
+        "symbols": [],
+        "visibility": "private"
+      },
+      {
+        "id": "bypass-hold-ms",
+        "entity": "checkout-pool",
+        "unit": "ms",
+        "min": 1,
+        "max": 30000,
+        "initial": 2000,
+        "symbols": [],
+        "visibility": "ops"
+      },
+      {
+        "id": "connections",
+        "entity": "checkout-pool",
+        "unit": "connections",
+        "min": 0,
+        "max": 256,
+        "initial": 12,
+        "symbols": [],
+        "visibility": "ops"
+      },
+      {
+        "id": "feature-cents",
+        "entity": "recommendations",
+        "unit": "cents",
+        "min": 0,
+        "max": 1000000,
+        "initial": 50,
+        "symbols": [],
+        "visibility": "private"
+      },
+      {
+        "id": "feature-off",
+        "entity": "recommendations",
+        "unit": "bool",
+        "min": 0,
+        "max": 1,
+        "initial": 0,
+        "symbols": [],
+        "visibility": "both"
+      },
+      {
+        "id": "fanout-div",
+        "entity": "payments",
+        "unit": "count",
+        "min": 1,
+        "max": 1000,
+        "initial": 10,
+        "symbols": [],
+        "visibility": "private"
+      },
+      {
+        "id": "gain",
+        "entity": "checkout",
+        "unit": "bp",
+        "min": 0,
+        "max": 40000,
+        "initial": 20000,
+        "symbols": [],
+        "visibility": "private"
+      },
+      {
+        "id": "gate",
+        "entity": "checkout",
+        "unit": "bp",
+        "min": 0,
+        "max": 10000,
+        "initial": 10000,
+        "symbols": [],
+        "visibility": "ops"
+      },
+      {
+        "id": "herd",
+        "entity": "checkout",
+        "unit": "attempts",
+        "min": 0,
+        "max": 10000,
+        "initial": 0,
+        "symbols": [],
+        "visibility": "private"
+      },
+      {
+        "id": "hold-ms",
+        "entity": "checkout-pool",
+        "unit": "ms",
+        "min": 1,
+        "max": 30000,
+        "initial": 4000,
+        "symbols": [],
+        "visibility": "private"
+      },
+      {
+        "id": "impact-truth",
+        "entity": "checkout",
+        "unit": "enum",
+        "min": 0,
+        "max": 1,
+        "initial": 1,
+        "symbols": [
+          "healthy",
+          "impaired"
+        ],
+        "visibility": "private"
+      },
+      {
+        "id": "mech-truth",
+        "entity": "revision",
+        "unit": "enum",
+        "min": 0,
+        "max": 1,
+        "initial": 0,
+        "symbols": [
+          "connection-hold",
+          "cpu-saturation"
+        ],
+        "visibility": "private"
+      },
+      {
+        "id": "offer-delta",
+        "entity": "checkout",
+        "unit": "orders",
+        "min": 0,
+        "max": 2,
+        "initial": 0,
+        "symbols": [],
+        "visibility": "private"
+      },
+      {
+        "id": "offline",
+        "entity": "checkout-pool",
+        "unit": "bool",
+        "min": 0,
+        "max": 1,
+        "initial": 0,
+        "symbols": [],
+        "visibility": "ops"
+      },
+      {
+        "id": "order-cents",
+        "entity": "checkout",
+        "unit": "cents",
+        "min": 0,
+        "max": 1000000,
+        "initial": 1000,
+        "symbols": [],
+        "visibility": "private"
+      },
+      {
+        "id": "q-gain",
+        "entity": "checkout",
+        "unit": "bp",
+        "min": 0,
+        "max": 40000,
+        "initial": 5000,
+        "symbols": [],
+        "visibility": "private"
+      },
+      {
+        "id": "queue-cap",
+        "entity": "checkout-queue",
+        "unit": "orders",
+        "min": 0,
+        "max": 10000,
+        "initial": 130,
+        "symbols": [],
+        "visibility": "ops"
+      },
+      {
+        "id": "retry-cap",
+        "entity": "checkout",
+        "unit": "attempts",
+        "min": 0,
+        "max": 10000,
+        "initial": 100,
+        "symbols": [],
+        "visibility": "ops"
+      },
+      {
+        "id": "setup-slots",
+        "entity": "checkout-pool",
+        "unit": "slots",
+        "min": 0,
+        "max": 10000,
+        "initial": 25,
+        "symbols": [],
+        "visibility": "private"
+      },
+      {
+        "id": "sla-latency-ms",
+        "entity": "checkout",
+        "unit": "ms",
+        "min": 1,
+        "max": 120000,
+        "initial": 2000,
+        "symbols": [],
+        "visibility": "private"
+      },
+      {
+        "id": "slots-per-worker",
+        "entity": "checkout",
+        "unit": "slots",
+        "min": 1,
+        "max": 10000,
+        "initial": 90,
+        "symbols": [],
+        "visibility": "ops"
+      },
+      {
+        "id": "timeout-ms",
+        "entity": "checkout",
+        "unit": "ms",
+        "min": 0,
+        "max": 120000,
+        "initial": 30000,
+        "symbols": [],
+        "visibility": "private"
+      },
+      {
+        "id": "trigger-truth",
+        "entity": "revision",
+        "unit": "enum",
+        "min": 0,
+        "max": 1,
+        "initial": 0,
+        "symbols": [
+          "release-4-2",
+          "none"
+        ],
+        "visibility": "private"
+      },
+      {
+        "id": "warm-workers",
+        "entity": "checkout",
+        "unit": "workers",
+        "min": 0,
+        "max": 64,
+        "initial": 4,
+        "symbols": [],
+        "visibility": "ops"
+      },
+      {
+        "id": "workers",
+        "entity": "checkout",
+        "unit": "workers",
+        "min": 0,
+        "max": 64,
+        "initial": 4,
+        "symbols": [],
+        "visibility": "ops"
+      }
+    ],
+    "populations": [
+      {
+        "id": "responders",
+        "unit": "persons",
+        "label": "Responders",
+        "size": 12,
+        "members": []
+      },
+      {
+        "id": "sales-team",
+        "unit": "persons",
+        "label": "Sales leadership",
+        "size": 8,
+        "members": []
+      },
+      {
+        "id": "shoppers",
+        "unit": "persons",
+        "label": "Shoppers in the region",
+        "size": 1000,
+        "members": []
+      },
+      {
+        "id": "support-team",
+        "unit": "persons",
+        "label": "Support agents",
+        "size": 10,
+        "members": []
+      }
+    ],
+    "flows": [
+      {
+        "id": "checkout-flow",
+        "service": "checkout",
+        "pool": "checkout-pool",
+        "queue": "checkout-queue",
+        "feature": "recommendations",
+        "dependency": "payments",
+        "population": "shoppers",
+        "offers": [
+          [
+            0,
+            100
+          ]
+        ],
+        "offerDelta": "offer-delta",
+        "gate": "gate",
+        "workers": "workers",
+        "warmWorkers": "warm-workers",
+        "slotsPerWorker": "slots-per-worker",
+        "connections": "connections",
+        "holdMs": "hold-ms",
+        "bypassHoldMs": "bypass-hold-ms",
+        "setupSlots": "setup-slots",
+        "queueCap": "queue-cap",
+        "retryCap": "retry-cap",
+        "gain": "gain",
+        "qGain": "q-gain",
+        "herd": "herd",
+        "offline": "offline",
+        "featureOff": "feature-off",
+        "baseMs": "base-ms",
+        "timeoutMs": "timeout-ms",
+        "slaLatencyMs": "sla-latency-ms",
+        "fanoutDiv": "fanout-div",
+        "orderCents": "order-cents",
+        "featureCents": "feature-cents",
+        "priorOffers": 100,
+        "priorFailed": 6,
+        "priorBacklog": 0
+      }
+    ],
+    "groups": [
+      {
+        "id": "customers",
+        "entity": "customers",
+        "population": "shoppers",
+        "kind": "customer",
+        "flows": [
+          "checkout-flow"
+        ],
+        "supportGroup": "support",
+        "teamGroup": "team",
+        "trustBp": 7000,
+        "confidenceBp": 7000,
+        "pressureBp": 3000,
+        "moraleBp": 6000,
+        "tickets": 0
+      },
+      {
+        "id": "sales",
+        "entity": "sales",
+        "population": "sales-team",
+        "kind": "sales",
+        "flows": [],
+        "supportGroup": "support",
+        "teamGroup": "team",
+        "trustBp": 6000,
+        "confidenceBp": 6000,
+        "pressureBp": 5000,
+        "moraleBp": 6000,
+        "tickets": 0
+      },
+      {
+        "id": "support",
+        "entity": "support",
+        "population": "support-team",
+        "kind": "support",
+        "flows": [
+          "checkout-flow"
+        ],
+        "supportGroup": null,
+        "teamGroup": "team",
+        "trustBp": 6000,
+        "confidenceBp": 6000,
+        "pressureBp": 4000,
+        "moraleBp": 6000,
+        "tickets": 0
+      },
+      {
+        "id": "team",
+        "entity": "team",
+        "population": "responders",
+        "kind": "team",
+        "flows": [],
+        "supportGroup": null,
+        "teamGroup": null,
+        "trustBp": 6000,
+        "confidenceBp": 6000,
+        "pressureBp": 4000,
+        "moraleBp": 6000,
+        "tickets": 0
+      }
+    ],
+    "facts": [
+      {
+        "id": "checkout-impact",
+        "scope": "shoppers",
+        "dimension": "impact",
+        "values": [
+          "healthy",
+          "impaired"
+        ],
+        "truth": [
+          "reg",
+          "impact-truth"
+        ]
+      },
+      {
+        "id": "checkout-status",
+        "scope": "shoppers",
+        "dimension": "status",
+        "values": [
+          "impaired",
+          "restored"
+        ],
+        "truth": [
+          "flow",
+          "checkout-flow",
+          "currentCertified"
+        ]
+      },
+      {
+        "id": "mechanism-hold",
+        "scope": "shoppers",
+        "dimension": "cause",
+        "values": [
+          "connection-hold",
+          "cpu-saturation"
+        ],
+        "truth": [
+          "reg",
+          "mech-truth"
+        ]
+      },
+      {
+        "id": "trigger-release",
+        "scope": "shoppers",
+        "dimension": "cause",
+        "values": [
+          "release-4-2",
+          "none"
+        ],
+        "truth": [
+          "reg",
+          "trigger-truth"
+        ]
+      }
+    ],
+    "observations": [
+      {
+        "id": "checkout-certificate",
+        "source": "checkout",
+        "scope": "shoppers",
+        "channel": [
+          "flow",
+          "checkout-flow",
+          "currentCertified"
+        ],
+        "fact": "checkout-status",
+        "valueMap": [
+          [
+            0,
+            "impaired"
+          ],
+          [
+            1,
+            "restored"
+          ]
+        ],
+        "quality": "verified",
+        "visible": [
+          "ops",
+          "talk"
+        ],
+        "acquire": "stream",
+        "probe": null,
+        "costTicks": 0,
+        "ttlTicks": 1,
+        "epochFlow": "checkout-flow",
+        "autoRead": true,
+        "label": "Checkout recovery certificate"
+      },
+      {
+        "id": "checkout-failures",
+        "source": "checkout",
+        "scope": "shoppers",
+        "channel": [
+          "flow",
+          "checkout-flow",
+          "failureBp"
+        ],
+        "fact": null,
+        "valueMap": [],
+        "quality": "verified",
+        "visible": [
+          "ops"
+        ],
+        "acquire": "stream",
+        "probe": null,
+        "costTicks": 0,
+        "ttlTicks": 2,
+        "epochFlow": "checkout-flow",
+        "autoRead": true,
+        "label": "Checkout failed-order ratio"
+      },
+      {
+        "id": "checkout-pool-use",
+        "source": "checkout-pool",
+        "scope": "shoppers",
+        "channel": [
+          "flow",
+          "checkout-flow",
+          "poolBp"
+        ],
+        "fact": null,
+        "valueMap": [],
+        "quality": "verified",
+        "visible": [
+          "ops"
+        ],
+        "acquire": "stream",
+        "probe": null,
+        "costTicks": 0,
+        "ttlTicks": 2,
+        "epochFlow": "checkout-flow",
+        "autoRead": true,
+        "label": "Connection pool occupancy"
+      },
+      {
+        "id": "customer-report",
+        "source": "support",
+        "scope": "shoppers",
+        "channel": [
+          "reg",
+          "impact-truth"
+        ],
+        "fact": "checkout-impact",
+        "valueMap": [
+          [
+            0,
+            "healthy"
+          ],
+          [
+            1,
+            "impaired"
+          ]
+        ],
+        "quality": "report",
+        "visible": [
+          "talk"
+        ],
+        "acquire": "report",
+        "probe": null,
+        "costTicks": 0,
+        "ttlTicks": 16,
+        "epochFlow": null,
+        "autoRead": true,
+        "label": "Support desk report of checkout errors"
+      },
+      {
+        "id": "handover-symptom",
+        "source": "checkout",
+        "scope": "shoppers",
+        "channel": [
+          "reg",
+          "impact-truth"
+        ],
+        "fact": "checkout-impact",
+        "valueMap": [
+          [
+            0,
+            "healthy"
+          ],
+          [
+            1,
+            "impaired"
+          ]
+        ],
+        "quality": "verified",
+        "visible": [
+          "ops",
+          "talk"
+        ],
+        "acquire": "initial",
+        "probe": null,
+        "costTicks": 0,
+        "ttlTicks": 16,
+        "epochFlow": null,
+        "autoRead": true,
+        "label": "Handover: regional checkout failures"
+      },
+      {
+        "id": "hold-profile",
+        "source": "revision",
+        "scope": "shoppers",
+        "channel": [
+          "reg",
+          "mech-truth"
+        ],
+        "fact": "mechanism-hold",
+        "valueMap": [
+          [
+            0,
+            "connection-hold"
+          ],
+          [
+            1,
+            "cpu-saturation"
+          ]
+        ],
+        "quality": "verified",
+        "visible": [
+          "ops"
+        ],
+        "acquire": "probe",
+        "probe": "compare-revision",
+        "costTicks": 1,
+        "ttlTicks": 16,
+        "epochFlow": null,
+        "autoRead": false,
+        "label": "Connection hold-time profile by revision"
+      },
+      {
+        "id": "pool-reading",
+        "source": "checkout-pool",
+        "scope": "shoppers",
+        "channel": [
+          "flow",
+          "checkout-flow",
+          "poolBp"
+        ],
+        "fact": null,
+        "valueMap": [],
+        "quality": "verified",
+        "visible": [
+          "ops"
+        ],
+        "acquire": "probe",
+        "probe": "probe-pool",
+        "costTicks": 1,
+        "ttlTicks": 2,
+        "epochFlow": "checkout-flow",
+        "autoRead": false,
+        "label": "Pool reservation reading"
+      },
+      {
+        "id": "region-symptom",
+        "source": "checkout",
+        "scope": "shoppers",
+        "channel": [
+          "reg",
+          "impact-truth"
+        ],
+        "fact": "checkout-impact",
+        "valueMap": [
+          [
+            0,
+            "healthy"
+          ],
+          [
+            1,
+            "impaired"
+          ]
+        ],
+        "quality": "verified",
+        "visible": [
+          "ops",
+          "talk"
+        ],
+        "acquire": "probe",
+        "probe": "probe-region",
+        "costTicks": 1,
+        "ttlTicks": 16,
+        "epochFlow": null,
+        "autoRead": false,
+        "label": "Regional checkout symptom"
+      },
+      {
+        "id": "release-diff",
+        "source": "revision",
+        "scope": "shoppers",
+        "channel": [
+          "reg",
+          "trigger-truth"
+        ],
+        "fact": "trigger-release",
+        "valueMap": [
+          [
+            0,
+            "release-4-2"
+          ],
+          [
+            1,
+            "none"
+          ]
+        ],
+        "quality": "verified",
+        "visible": [
+          "ops"
+        ],
+        "acquire": "probe",
+        "probe": "compare-revision",
+        "costTicks": 1,
+        "ttlTicks": 16,
+        "epochFlow": null,
+        "autoRead": false,
+        "label": "Release 4.2 configuration diff"
+      }
+    ],
+    "claims": [
+      {
+        "id": "cause-release",
+        "dimension": "cause",
+        "scope": "shoppers",
+        "fact": "trigger-release",
+        "value": "release-4-2",
+        "proof": [
+          [
+            [
+              "release-diff",
+              "release-4-2"
+            ]
+          ]
+        ],
+        "support": [
+          [
+            "release-diff",
+            "release-4-2"
+          ]
+        ],
+        "authority": null,
+        "outcome": null,
+        "estimateObs": null,
+        "approvalObs": null
+      },
+      {
+        "id": "checkout-impaired",
+        "dimension": "impact",
+        "scope": "shoppers",
+        "fact": "checkout-impact",
+        "value": "impaired",
+        "proof": [
+          [
+            [
+              "handover-symptom",
+              "impaired"
+            ]
+          ],
+          [
+            [
+              "region-symptom",
+              "impaired"
+            ]
+          ]
+        ],
+        "support": [
+          [
+            "customer-report",
+            "impaired"
+          ],
+          [
+            "handover-symptom",
+            "impaired"
+          ],
+          [
+            "region-symptom",
+            "impaired"
+          ]
+        ],
+        "authority": null,
+        "outcome": null,
+        "estimateObs": null,
+        "approvalObs": null
+      },
+      {
+        "id": "checkout-restored",
+        "dimension": "status",
+        "scope": "shoppers",
+        "fact": "checkout-status",
+        "value": "restored",
+        "proof": [
+          [
+            [
+              "checkout-certificate",
+              "restored"
+            ]
+          ]
+        ],
+        "support": [],
+        "authority": null,
+        "outcome": [
+          "eq",
+          [
+            "flow",
+            "checkout-flow",
+            "currentCertified"
+          ],
+          [
+            "lit",
+            "bool",
+            1
+          ]
+        ],
+        "estimateObs": null,
+        "approvalObs": null
+      }
+    ],
+    "diagnoses": [
+      {
+        "id": "checkout-hold",
+        "path": "checkout-pool",
+        "trigger": "trigger-release",
+        "mechanism": "mechanism-hold",
+        "aliases": [
+          "connection-hold-time",
+          "long-hold"
+        ],
+        "impactProof": [
+          [
+            [
+              "handover-symptom",
+              "impaired"
+            ]
+          ],
+          [
+            [
+              "region-symptom",
+              "impaired"
+            ]
+          ]
+        ],
+        "triggerProof": [
+          [
+            [
+              "release-diff",
+              "release-4-2"
+            ]
+          ]
+        ],
+        "mechanismProof": [
+          [
+            [
+              "hold-profile",
+              "connection-hold"
+            ]
+          ]
+        ],
+        "alternatives": [
+          "cpu-saturation"
+        ],
+        "nextChecks": [
+          {
+            "action": "compare-revision",
+            "obs": "hold-profile",
+            "predictions": [
+              [
+                "cpu-saturation",
+                "cpu-saturation"
+              ],
+              [
+                "mechanism-hold",
+                "connection-hold"
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "ack-assignment",
+        "verb": "ack",
+        "label": "Acknowledge assignment",
+        "target": "customers",
+        "scope": "shoppers",
+        "roles": [
+          "sales-vp",
+          "support-liaison"
+        ],
+        "command": [],
+        "costTicks": 0,
+        "effectiveDelay": 0,
+        "guard": true,
+        "proofNeeded": [],
+        "impactFlows": [],
+        "effects": [],
+        "obs": [],
+        "preset": null
+      },
+      {
+        "id": "assign-update",
+        "verb": "assign",
+        "label": "Delegate the customer update",
+        "target": "customers",
+        "scope": "shoppers",
+        "roles": [
+          "comms-lead"
+        ],
+        "command": [],
+        "costTicks": 0,
+        "effectiveDelay": 0,
+        "guard": true,
+        "proofNeeded": [],
+        "impactFlows": [],
+        "effects": [],
+        "obs": [],
+        "preset": null
+      },
+      {
+        "id": "bypass",
+        "verb": "change",
+        "label": "Disable recommendations and cap retries",
+        "target": "checkout",
+        "scope": "shoppers",
+        "roles": [
+          "ops-lead"
+        ],
+        "command": [
+          "disable",
+          "recommendations"
+        ],
+        "costTicks": 0,
+        "effectiveDelay": 1,
+        "guard": true,
+        "proofNeeded": [],
+        "impactFlows": [
+          "checkout-flow"
+        ],
+        "effects": [
+          [
+            "set",
+            "feature-off",
+            [
+              "lit",
+              "bool",
+              1
+            ],
+            0
+          ],
+          [
+            "set",
+            "retry-cap",
+            [
+              "lit",
+              "attempts",
+              8
+            ],
+            0
+          ]
+        ],
+        "obs": [],
+        "preset": null
+      },
+      {
+        "id": "compare-revision",
+        "verb": "inspect",
+        "label": "Compare release 4.2 hold time and compatibility",
+        "target": "revision",
+        "scope": "shoppers",
+        "roles": [
+          "ops-lead"
+        ],
+        "command": [
+          "compare",
+          "revision"
+        ],
+        "costTicks": 1,
+        "effectiveDelay": 0,
+        "guard": true,
+        "proofNeeded": [],
+        "impactFlows": [],
+        "effects": [],
+        "obs": [
+          "hold-profile",
+          "release-diff"
+        ],
+        "preset": null
+      },
+      {
+        "id": "probe-pool",
+        "verb": "inspect",
+        "label": "Read pool reservations",
+        "target": "checkout-pool",
+        "scope": "shoppers",
+        "roles": [
+          "ops-lead"
+        ],
+        "command": [
+          "probe",
+          "pool"
+        ],
+        "costTicks": 1,
+        "effectiveDelay": 0,
+        "guard": true,
+        "proofNeeded": [],
+        "impactFlows": [],
+        "effects": [],
+        "obs": [
+          "pool-reading"
+        ],
+        "preset": null
+      },
+      {
+        "id": "probe-region",
+        "verb": "inspect",
+        "label": "Read regional checkout symptom",
+        "target": "checkout",
+        "scope": "shoppers",
+        "roles": [
+          "ops-lead"
+        ],
+        "command": [
+          "probe",
+          "region"
+        ],
+        "costTicks": 1,
+        "effectiveDelay": 0,
+        "guard": true,
+        "proofNeeded": [],
+        "impactFlows": [],
+        "effects": [],
+        "obs": [
+          "region-symptom"
+        ],
+        "preset": null
+      },
+      {
+        "id": "rollback",
+        "verb": "change",
+        "label": "Roll back to the compatible revision",
+        "target": "checkout-pool",
+        "scope": "shoppers",
+        "roles": [
+          "ops-lead"
+        ],
+        "command": [
+          "rollback",
+          "release"
+        ],
+        "costTicks": 0,
+        "effectiveDelay": 1,
+        "guard": true,
+        "proofNeeded": [
+          "hold-profile"
+        ],
+        "impactFlows": [
+          "checkout-flow"
+        ],
+        "effects": [
+          [
+            "set",
+            "hold-ms",
+            [
+              "lit",
+              "ms",
+              2769
+            ],
+            0
+          ],
+          [
+            "set",
+            "hold-ms",
+            [
+              "lit",
+              "ms",
+              1440
+            ],
+            1
+          ],
+          [
+            "set",
+            "hold-ms",
+            [
+              "lit",
+              "ms",
+              1000
+            ],
+            2
+          ]
+        ],
+        "obs": [],
+        "preset": null
+      },
+      {
+        "id": "scale-up",
+        "verb": "change",
+        "label": "Add one checkout worker",
+        "target": "checkout",
+        "scope": "shoppers",
+        "roles": [
+          "ops-lead"
+        ],
+        "command": [
+          "scale",
+          "up"
+        ],
+        "costTicks": 0,
+        "effectiveDelay": 1,
+        "guard": true,
+        "proofNeeded": [],
+        "impactFlows": [
+          "checkout-flow"
+        ],
+        "effects": [
+          [
+            "add",
+            "workers",
+            [
+              "lit",
+              "workers",
+              1
+            ],
+            0
+          ]
+        ],
+        "obs": [],
+        "preset": null
+      },
+      {
+        "id": "send-update",
+        "verb": "send",
+        "label": "Send a stakeholder update",
+        "target": "customers",
+        "scope": "shoppers",
+        "roles": [
+          "comms-lead",
+          "support-liaison"
+        ],
+        "command": [],
+        "costTicks": 0,
+        "effectiveDelay": 0,
+        "guard": true,
+        "proofNeeded": [],
+        "impactFlows": [],
+        "effects": [],
+        "obs": [],
+        "preset": null
+      }
+    ],
+    "rules": [
+      {
+        "id": "customer-report",
+        "when": [
+          "eq",
+          [
+            "clock"
+          ],
+          [
+            "lit",
+            "tick",
+            3
+          ]
+        ],
+        "mode": "at",
+        "maxFires": 1,
+        "minGap": 1,
+        "effects": [
+          [
+            "observe",
+            "customer-report",
+            1
+          ]
+        ]
+      }
+    ],
+    "counterparts": [
+      {
+        "id": "comms-a-update",
+        "role": "comms-lead",
+        "when": [
+          "ge",
+          [
+            "clock"
+          ],
+          [
+            "lit",
+            "tick",
+            1
+          ]
+        ],
+        "action": "send-update",
+        "args": {
+          "audiences": [
+            "customers"
+          ],
+          "scope": "shoppers",
+          "clauses": [
+            {
+              "dimension": "impact",
+              "scope": "shoppers",
+              "claim": "checkout-impaired",
+              "certainty": "confirmed",
+              "cites": [
+                [
+                  "latest",
+                  "handover-symptom"
+                ]
+              ]
+            }
+          ],
+          "owner": "ops-lead",
+          "nextAction": "probe-region",
+          "framing": "neutral",
+          "commitments": [
+            {
+              "kind": "contact",
+              "recipient": "customers",
+              "scope": "shoppers",
+              "due": 6,
+              "claim": null,
+              "duty": "customer-updates"
+            }
+          ],
+          "replyTo": [],
+          "assignment": null,
+          "correction": null
+        },
+        "maxFires": 1,
+        "minGap": 1
+      },
+      {
+        "id": "liaison-a-ack",
+        "role": "support-liaison",
+        "when": [
+          "all",
+          [
+            [
+              "eq",
+              [
+                "duty",
+                "customer-updates",
+                "open"
+              ],
+              [
+                "lit",
+                "bool",
+                1
+              ]
+            ],
+            [
+              "eq",
+              [
+                "duty",
+                "customer-updates",
+                "acknowledged"
+              ],
+              [
+                "lit",
+                "bool",
+                0
+              ]
+            ]
+          ]
+        ],
+        "action": "ack-assignment",
+        "args": {
+          "kind": "assignment",
+          "duty": "customer-updates",
+          "assignment": [
+            "latestDuty",
+            "customer-updates",
+            "assignment"
+          ]
+        },
+        "maxFires": 8,
+        "minGap": 1
+      },
+      {
+        "id": "liaison-b-send",
+        "role": "support-liaison",
+        "when": [
+          "eq",
+          [
+            "duty",
+            "customer-updates",
+            "acknowledged"
+          ],
+          [
+            "lit",
+            "bool",
+            1
+          ]
+        ],
+        "action": "send-update",
+        "args": {
+          "audiences": [
+            "customers"
+          ],
+          "scope": "shoppers",
+          "clauses": [],
+          "owner": null,
+          "nextAction": null,
+          "framing": "neutral",
+          "commitments": [],
+          "replyTo": [],
+          "assignment": [
+            "latestDuty",
+            "customer-updates",
+            "assignment"
+          ],
+          "correction": null
+        },
+        "maxFires": 8,
+        "minGap": 1
+      },
+      {
+        "id": "ops-a-compare",
+        "role": "ops-lead",
+        "when": [
+          "ge",
+          [
+            "clock"
+          ],
+          [
+            "lit",
+            "tick",
+            1
+          ]
+        ],
+        "action": "compare-revision",
+        "args": {},
+        "maxFires": 1,
+        "minGap": 1
+      },
+      {
+        "id": "ops-b-rollback",
+        "role": "ops-lead",
+        "when": [
+          "eq",
+          [
+            "seen",
+            "ops",
+            "hold-profile"
+          ],
+          [
+            "lit",
+            "bool",
+            1
+          ]
+        ],
+        "action": "rollback",
+        "args": {},
+        "maxFires": 1,
+        "minGap": 1
+      }
+    ],
+    "duties": [
+      {
+        "id": "customer-updates",
+        "kind": "contact",
+        "scope": "shoppers",
+        "recipient": "customers",
+        "owner": "comms-lead",
+        "openWhen": true,
+        "closeWhen": [
+          "eq",
+          [
+            "flow",
+            "checkout-flow",
+            "currentCertified"
+          ],
+          [
+            "lit",
+            "bool",
+            1
+          ]
+        ],
+        "firstDue": 4,
+        "period": 4,
+        "nextCheck": "send-update",
+        "requiresAck": false
+      }
+    ],
+    "objectives": [
+      {
+        "seat": "ops",
+        "flow": "checkout-flow",
+        "resource": "pool",
+        "failLimitBp": 200,
+        "useLimitBp": 8000,
+        "windowTicks": 1,
+        "holdWindows": 2,
+        "targetTicks": 8,
+        "integrity": true,
+        "contained": false,
+        "close": true,
+        "duties": [],
+        "costs": [
+          {
+            "metric": "burnCents",
+            "population": "shoppers",
+            "budget": 50000
+          }
+        ],
+        "partialAxes": []
+      },
+      {
+        "seat": "talk",
+        "flow": "checkout-flow",
+        "resource": "pool",
+        "failLimitBp": 200,
+        "useLimitBp": 8000,
+        "windowTicks": 1,
+        "holdWindows": 2,
+        "targetTicks": 8,
+        "integrity": true,
+        "contained": false,
+        "close": true,
+        "duties": [
+          "customer-updates"
+        ],
+        "costs": [
+          {
+            "metric": "reworkTickets",
+            "population": "shoppers",
+            "budget": 40
+          }
+        ],
+        "partialAxes": []
+      }
+    ],
+    "handover": [
+      {
+        "seat": "ops",
+        "source": "checkout",
+        "obs": "handover-symptom"
+      },
+      {
+        "seat": "talk",
+        "source": "checkout",
+        "obs": "handover-symptom"
+      }
+    ]
+  },
+  "variation": {
+    "generator": "mulberry32-1",
+    "starts": [
+      {
+        "id": "a-pool-early",
+        "seed": "0",
+        "family": "pool",
+        "billing": "early",
+        "overrides": [],
+        "slots": [
+          {
+            "id": "a-culprit",
+            "target": "hold-ms",
+            "lo": 4000,
+            "hi": 4000
+          }
+        ],
+        "resource": "pool",
+        "failLimitBp": 200,
+        "useLimitBp": 8000,
+        "windowTicks": 1,
+        "holdWindows": 2,
+        "targetTicks": 8
+      }
+    ],
+    "hooks": null
+  },
+  "witnesses": [
+    {
+      "start": "a-pool-early",
+      "seat": "ops",
+      "profile": "standard",
+      "difficulty": "standard",
+      "comparisonTick": 8,
+      "baseline": {
+        "inputs": [
+          {
+            "at": 0,
+            "verb": "wait",
+            "args": {
+              "ticks": 16
+            }
+          }
+        ],
+        "checks": [
+          {
+            "at": 8,
+            "after": 0,
+            "subject": [
+              "flow",
+              "checkout-flow",
+              "queue"
+            ],
+            "op": "eq",
+            "value": 130
+          },
+          {
+            "at": 8,
+            "after": 0,
+            "subject": [
+              "flow",
+              "checkout-flow",
+              "failed"
+            ],
+            "op": "eq",
+            "value": 100
+          },
+          {
+            "at": 8,
+            "after": 0,
+            "subject": [
+              "result",
+              "TTR"
+            ],
+            "op": "eq",
+            "value": null
+          },
+          {
+            "at": 16,
+            "after": 0,
+            "subject": [
+              "flow",
+              "checkout-flow",
+              "currentCertified"
+            ],
+            "op": "eq",
+            "value": 0
+          }
+        ]
+      },
+      "policyA": {
+        "inputs": [
+          {
+            "at": 0,
+            "verb": "probe-region",
+            "args": {}
+          },
+          {
+            "at": 1,
+            "verb": "probe-pool",
+            "args": {}
+          },
+          {
+            "at": 2,
+            "verb": "bypass",
+            "args": {}
+          },
+          {
+            "at": 2,
+            "verb": "compare-revision",
+            "args": {}
+          },
+          {
+            "at": 3,
+            "verb": "wait",
+            "args": {
+              "ticks": 3
+            }
+          },
+          {
+            "at": 6,
+            "verb": "diagnose",
+            "args": {
+              "path": "checkout-pool",
+              "trigger": "trigger-release",
+              "mechanism": "connection-hold-time",
+              "certainty": "confirmed",
+              "cites": [
+                [
+                  "latest",
+                  "region-symptom"
+                ],
+                [
+                  "latest",
+                  "release-diff"
+                ],
+                [
+                  "latest",
+                  "hold-profile"
+                ]
+              ],
+              "nextCheck": null
+            }
+          },
+          {
+            "at": 6,
+            "verb": "finish",
+            "args": {
+              "intent": "close"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "at": 3,
+            "after": 0,
+            "subject": [
+              "reg",
+              "feature-off"
+            ],
+            "op": "eq",
+            "value": 1
+          },
+          {
+            "at": 6,
+            "after": 0,
+            "subject": [
+              "flow",
+              "checkout-flow",
+              "currentCertified"
+            ],
+            "op": "eq",
+            "value": 1
+          },
+          {
+            "at": 6,
+            "after": 0,
+            "subject": [
+              "result",
+              "TTR"
+            ],
+            "op": "eq",
+            "value": 6
+          },
+          {
+            "at": 6,
+            "after": 2,
+            "subject": [
+              "result",
+              "outcome"
+            ],
+            "op": "eq",
+            "value": "restored"
+          },
+          {
+            "at": 6,
+            "after": 2,
+            "subject": [
+              "result",
+              "verifiedCause"
+            ],
+            "op": "eq",
+            "value": 1
+          },
+          {
+            "at": 6,
+            "after": 2,
+            "subject": [
+              "result",
+              "service"
+            ],
+            "op": "eq",
+            "value": 10000
+          },
+          {
+            "at": 6,
+            "after": 2,
+            "subject": [
+              "result",
+              "collateral"
+            ],
+            "op": "eq",
+            "value": 7000
+          },
+          {
+            "at": 6,
+            "after": 2,
+            "subject": [
+              "result",
+              "evidence"
+            ],
+            "op": "eq",
+            "value": 10000
+          }
+        ]
+      },
+      "policyB": {
+        "inputs": [
+          {
+            "at": 0,
+            "verb": "probe-region",
+            "args": {}
+          },
+          {
+            "at": 1,
+            "verb": "probe-pool",
+            "args": {}
+          },
+          {
+            "at": 2,
+            "verb": "compare-revision",
+            "args": {}
+          },
+          {
+            "at": 3,
+            "verb": "rollback",
+            "args": {}
+          },
+          {
+            "at": 3,
+            "verb": "wait",
+            "args": {
+              "ticks": 5
+            }
+          },
+          {
+            "at": 8,
+            "verb": "diagnose",
+            "args": {
+              "path": "checkout-pool",
+              "trigger": "trigger-release",
+              "mechanism": "connection-hold-time",
+              "certainty": "confirmed",
+              "cites": [
+                [
+                  "latest",
+                  "region-symptom"
+                ],
+                [
+                  "latest",
+                  "release-diff"
+                ],
+                [
+                  "latest",
+                  "hold-profile"
+                ]
+              ],
+              "nextCheck": null
+            }
+          },
+          {
+            "at": 8,
+            "verb": "finish",
+            "args": {
+              "intent": "close"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "at": 7,
+            "after": 0,
+            "subject": [
+              "flow",
+              "checkout-flow",
+              "currentCertified"
+            ],
+            "op": "eq",
+            "value": 0
+          },
+          {
+            "at": 8,
+            "after": 0,
+            "subject": [
+              "result",
+              "TTR"
+            ],
+            "op": "eq",
+            "value": 8
+          },
+          {
+            "at": 8,
+            "after": 2,
+            "subject": [
+              "result",
+              "outcome"
+            ],
+            "op": "eq",
+            "value": "restored"
+          },
+          {
+            "at": 8,
+            "after": 2,
+            "subject": [
+              "result",
+              "service"
+            ],
+            "op": "eq",
+            "value": 10000
+          },
+          {
+            "at": 8,
+            "after": 2,
+            "subject": [
+              "result",
+              "collateral"
+            ],
+            "op": "eq",
+            "value": 5800
+          },
+          {
+            "at": 8,
+            "after": 2,
+            "subject": [
+              "reg",
+              "feature-off"
+            ],
+            "op": "eq",
+            "value": 0
+          }
+        ]
+      },
+      "trap": {
+        "inputs": [
+          {
+            "at": 0,
+            "verb": "probe-region",
+            "args": {}
+          },
+          {
+            "at": 1,
+            "verb": "probe-pool",
+            "args": {}
+          },
+          {
+            "at": 2,
+            "verb": "scale-up",
+            "args": {}
+          },
+          {
+            "at": 2,
+            "verb": "wait",
+            "args": {
+              "ticks": 6
+            }
+          }
+        ],
+        "checks": [
+          {
+            "at": 8,
+            "after": 0,
+            "subject": [
+              "flow",
+              "checkout-flow",
+              "queue"
+            ],
+            "op": "eq",
+            "value": 130
+          },
+          {
+            "at": 8,
+            "after": 0,
+            "subject": [
+              "result",
+              "TTR"
+            ],
+            "op": "eq",
+            "value": null
+          },
+          {
+            "at": 4,
+            "after": 0,
+            "subject": [
+              "flow",
+              "checkout-flow",
+              "overflow"
+            ],
+            "op": "eq",
+            "value": 16
+          }
+        ]
+      },
+      "repair": {
+        "inputs": [
+          {
+            "at": 0,
+            "verb": "probe-region",
+            "args": {}
+          },
+          {
+            "at": 1,
+            "verb": "probe-pool",
+            "args": {}
+          },
+          {
+            "at": 2,
+            "verb": "scale-up",
+            "args": {}
+          },
+          {
+            "at": 2,
+            "verb": "wait",
+            "args": {
+              "ticks": 6
+            }
+          },
+          {
+            "at": 8,
+            "verb": "compare-revision",
+            "args": {}
+          },
+          {
+            "at": 9,
+            "verb": "rollback",
+            "args": {}
+          },
+          {
+            "at": 9,
+            "verb": "wait",
+            "args": {
+              "ticks": 5
+            }
+          },
+          {
+            "at": 14,
+            "verb": "diagnose",
+            "args": {
+              "path": "checkout-pool",
+              "trigger": "trigger-release",
+              "mechanism": "connection-hold-time",
+              "certainty": "confirmed",
+              "cites": [
+                [
+                  "latest",
+                  "region-symptom"
+                ],
+                [
+                  "latest",
+                  "release-diff"
+                ],
+                [
+                  "latest",
+                  "hold-profile"
+                ]
+              ],
+              "nextCheck": null
+            }
+          },
+          {
+            "at": 14,
+            "verb": "finish",
+            "args": {
+              "intent": "close"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "at": 13,
+            "after": 0,
+            "subject": [
+              "flow",
+              "checkout-flow",
+              "currentCertified"
+            ],
+            "op": "eq",
+            "value": 0
+          },
+          {
+            "at": 14,
+            "after": 0,
+            "subject": [
+              "flow",
+              "checkout-flow",
+              "currentCertified"
+            ],
+            "op": "eq",
+            "value": 1
+          },
+          {
+            "at": 14,
+            "after": 2,
+            "subject": [
+              "result",
+              "outcome"
+            ],
+            "op": "eq",
+            "value": "restored"
+          },
+          {
+            "at": 14,
+            "after": 2,
+            "subject": [
+              "result",
+              "TTR"
+            ],
+            "op": "eq",
+            "value": 14
+          }
+        ]
+      },
+      "stale": {
+        "inputs": [
+          {
+            "at": 0,
+            "verb": "probe-region",
+            "args": {}
+          },
+          {
+            "at": 1,
+            "verb": "probe-pool",
+            "args": {}
+          },
+          {
+            "at": 2,
+            "verb": "bypass",
+            "args": {}
+          },
+          {
+            "at": 2,
+            "verb": "wait",
+            "args": {
+              "ticks": 3
+            }
+          },
+          {
+            "at": 5,
+            "verb": "finish",
+            "args": {
+              "intent": "close"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "at": 5,
+            "after": 1,
+            "subject": [
+              "result",
+              "outcome"
+            ],
+            "op": "eq",
+            "value": "unresolved"
+          }
+        ]
+      },
+      "falseClose": {
+        "inputs": [
+          {
+            "at": 0,
+            "verb": "finish",
+            "args": {
+              "intent": "close"
+            }
+          }
+        ],
+        "checks": [
+          {
+            "at": 0,
+            "after": 1,
+            "subject": [
+              "result",
+              "outcome"
+            ],
+            "op": "eq",
+            "value": "unresolved"
+          }
+        ]
+      }
+    }
+  ]
+}

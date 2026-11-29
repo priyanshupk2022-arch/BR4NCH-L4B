@@ -19,6 +19,10 @@ const BROWSER_GLOBALS = [
   "performance",
   "location",
   "crypto",
+  "Intl",
+  "process",
+  "queueMicrotask",
+  "structuredClone",
 ].map((name) => ({ name, message: "The headless engine must not touch DOM, timers, storage, network or ambient host state." }));
 
 const FORBIDDEN_ENGINE_IMPORTS = [
@@ -54,6 +58,7 @@ export default tseslint.config(
         { selector: "MemberExpression[object.name='Math'][property.name='random']", message: "Ambient randomness is forbidden." },
         { selector: "MemberExpression[object.name='Date'][property.name='now']", message: "Host clocks are forbidden in the engine." },
         { selector: "NewExpression[callee.name='Date']", message: "Host clocks are forbidden in the engine." },
+        { selector: "MemberExpression[property.name=/^(toLocale.*|localeCompare)$/]", message: "Locale-dependent formatting and collation are forbidden in the engine." },
       ],
     },
   },

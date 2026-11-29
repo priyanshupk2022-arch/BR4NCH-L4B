@@ -7,5 +7,5 @@ export interface CoreIdentity {
 export const CORE_IDENTITY: CoreIdentity = {
   package: "@branchlab/core",
   version: "0.1.0",
-  milestone: "M1 scaffold",
+  milestone: "M2 deterministic engine",
 };

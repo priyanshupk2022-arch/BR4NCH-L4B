@@ -1,0 +1,36 @@
+{
+  "note": "Drift-detection goldens released with rules edition 1 (first passing run). Correctness is established by the independent 04 §4/§5 oracles; never regenerate to make a failing build pass.",
+  "rulesDigest": "fd45fba27416fdf3476264cc5ac5a2314989c3a59aa9c572e37f4b3e41074e68",
+  "fixtures": {
+    "pool-limited-ops": {
+      "contentHash": "bc86c1afaf3def8028691b311db07425526d5bb99cf42d1fafa76900daa45940",
+      "commonHash": "6016d42ca4a90fc73145fb578174568d4d703babfcdb3465d071a53cce9458c2",
+      "pairHash": "963bde3947220987a59723d9b09d6ab1e327a1c20c40ea96d791e2b2d292857f",
+      "p0": "c9444109a2c667c93daffed6f1b15b2bca6222f45d4b1a60a62ca988ca48d8d2",
+      "replay": {
+        "baseline": "c1aebedd04429a53580c8d6f476ac7d94840e95d720b000c354f88b7d95dbaeb",
+        "policyA": "d82bc2fb4b428c827d9fbf831857fe3b3145e36cfaa5aa656e7380e2b9928b91",
+        "policyB": "be645d18d11b3ca21b16d5a33fbf656ee66baccc28c7aa53adbaf3f6b68474ab",
+        "trap": "bd150cff1168201fc17b48523eed6c7dd92ee6c9962c978a1128431650ca9aa2",
+        "repair": "c5ab2009d81a565766acdc941c14bd1aa73035b952b7f3329cf578ad91fc50b6",
+        "stale": "0a4d0453d14cfae80f27a431872292cdbd824a20bf0b95363b00c927fe3f6373",
+        "falseClose": "31f786d2a157c06fbbf1a0b98bfc929059c25f969d59f7647f8987a64a2a52e2"
+      }
+    },
+    "pool-limited-talk": {
+      "contentHash": "a4b556d820eddcc5f8c14d4177f6fd057b104553f1771ec1c891861bd6d1048e",
+      "commonHash": "6016d42ca4a90fc73145fb578174568d4d703babfcdb3465d071a53cce9458c2",
+      "pairHash": "963bde3947220987a59723d9b09d6ab1e327a1c20c40ea96d791e2b2d292857f",
+      "p0": "f347fb4b9c43e8a02f4eed0f44e4a8d1bb84e0db47831593d040fd402c022dde",
+      "replay": {
+        "baseline": "5842e66dbfc1e7af6ad4443793993158ce538a1425bc01cf6ee71754539a1fbf",
+        "policyA": "dd882f1f52851307fd6648c3a53352205f091aa843410feed02833fdfc0da45b",
+        "policyB": "a8381ed5723a622da556de1d955922e4ded996619050e6d2044c4e69c9d51f13",
+        "trap": "cdcfed45cc44d5078e7732188921cd58e5480a361ea34a039e0a9d2cabb741e9",
+        "repair": "33a4b30380705d0e232d81a2aa722227809379c8c40bc7c725b27912a3dce801",
+        "stale": "afbb6d8f877e168719d6309ae6de0be30c9422bd9b83c9c8258433e38c15b10b",
+        "falseClose": "3de17f8b91d2cfb247595ac576565f7e52b5119d941879c8e5689aa32d759e7c"
+      }
+    }
+  }
+}
