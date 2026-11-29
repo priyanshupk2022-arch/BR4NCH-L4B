@@ -7,3 +7,6 @@ export type { Parsed, ParseFailure } from "./parse.ts";
 export { compileScenario } from "./compile.ts";
 export { admitScenario, compileBytes } from "./admit.ts";
 export type { Admission } from "./admit.ts";
+export { admitCatalogue, classifyPath, compileCatalogue, describeProblem, SCENARIO_DIR_NOTES, SCENARIO_PATH } from "./catalogue.ts";
+export type { AdmittedCatalogue, AdmittedEntry, CatalogueEntry, CatalogueProblem, CatalogueSource, CatalogueStage, CompiledCatalogue, StartSummary } from "./catalogue.ts";
+export { sameEdition } from "./compile.ts";

@@ -45,7 +45,9 @@ export function isSuperseded(c: CompiledScenario, s: RunState, seat: Seat, rec: 
     const sameChannel = other.obs === rec.obs || (def !== undefined && JSON.stringify(c.observations.get(other.obs)?.channel) === JSON.stringify(def.channel));
     if (!sameChannel) continue;
     if (other.quality === "report" && rec.quality === "verified") continue;
-    if (other.sampleTick > rec.sampleTick || (other.sampleTick === rec.sampleTick && keyCmp(other.key, rec.key) > 0)) return true;
+    // A different observation sampled at the same tick is a concurrent reading, not a later
+    // one (05 §4: Support's report and its intake receipt both stand at tick 4).
+    if (other.sampleTick > rec.sampleTick || (other.sampleTick === rec.sampleTick && other.obs === rec.obs && keyCmp(other.key, rec.key) > 0)) return true;
   }
   return false;
 }

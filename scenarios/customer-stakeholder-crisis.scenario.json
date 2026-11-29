@@ -1,0 +1,954 @@
+{
+  "formatVersion": 1,
+  "scenarioId": "customer-stakeholder-crisis",
+  "scenarioVersion": "1",
+  "incidentId": "east-checkout-promotion",
+  "seat": "talk",
+  "engineCompatibility": "1",
+  "generatorVersion": "1",
+  "rubricVersion": "1",
+  "author": "BranchLab contributors",
+  "license": "MIT",
+  "licenseNotice": "Copyright (c) 2026 BranchLab contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+  "fictionalSourceNote": "Original fictional exercise. Customer cases, release hashes, messages, traces, clock and business prices are simulated.",
+  "objective": "Reach affected customers and internal owners with the evidence available at send time. Keep the next contact and hand off billing review.",
+  "common": {
+    "tickMs": 30000,
+    "horizon": 40,
+    "roles": [
+      {"id":"account-liaison","seat":null,"can":["ack-public-contact","get-window","send-update"],"approves":["publish-status"]},
+      {"id":"billing-owner","seat":null,"can":["ack-billing-audit","ledger-sweep"],"approves":["approve-refund"]},
+      {"id":"incident-lead","seat":"talk","can":["ask-engineering","assign-billing","assign-feature","assign-intake","assign-public","correct-update","get-window","ledger-sweep","send-internal","send-update"],"approves":["publish-status"]},
+      {"id":"resolver","seat":"ops","can":["add-worker","bypass-recs","cap-retries","check-feature","diff-rev-a31d09","diff-rev-c81f2a","diff-rev-e4b690","diff-rev-f40c27","drop-worker","inspect-pressure","logs-checkout","logs-errors","open-intake","restart-pool","restore-rev-a2c117","restore-rev-b79a11","restore-rev-d838af","restore-rev-eb107d","resume-recs","shape-intake","share-pool","status-checkout"],"approves":[]},
+      {"id":"revenue-owner","seat":null,"can":["ack-correction"],"approves":[]},
+      {"id":"service-owner","seat":null,"can":["ack-feature-review","ack-intake-review","check-feature","status-checkout"],"approves":[]}
+    ],
+    "entities": [
+      {"id":"account-liaison","kind":"role","label":"Dev / customer liaison","scope":"east-buyers"},
+      {"id":"billing-audit","kind":"duty","label":"billing audit","scope":"east-ledger"},
+      {"id":"billing-owner","kind":"role","label":"Hana / payment reconciliation","scope":"east-buyers"},
+      {"id":"checkout","kind":"service","label":"Checkout application","scope":"east-buyers"},
+      {"id":"checkout-fifo","kind":"queue","label":"Checkout admission queue","scope":"east-buyers"},
+      {"id":"edge","kind":"service","label":"East storefront edge","scope":"east-buyers"},
+      {"id":"enterprise","kind":"group","label":"Enterprise account desk","scope":"east-buyers"},
+      {"id":"enterprise-contact","kind":"duty","label":"enterprise contact","scope":"east-buyers"},
+      {"id":"feature-review","kind":"duty","label":"feature review","scope":"east-buyers"},
+      {"id":"incident-lead","kind":"role","label":"Imani / incident communications","scope":"east-buyers"},
+      {"id":"intake-review","kind":"duty","label":"intake review","scope":"east-buyers"},
+      {"id":"oncall","kind":"group","label":"Service on-call","scope":"east-buyers"},
+      {"id":"order-pool","kind":"pool","label":"Orders connection pool","scope":"east-buyers"},
+      {"id":"outcome-watch","kind":"duty","label":"outcome watch","scope":"east-buyers"},
+      {"id":"pager","kind":"clue","label":"Checkout customer monitor","scope":"east-buyers"},
+      {"id":"pay","kind":"service","label":"Payments adapter","scope":"east-buyers"},
+      {"id":"payments-desk","kind":"group","label":"Billing operations","scope":"east-ledger"},
+      {"id":"public","kind":"group","label":"East status subscribers","scope":"east-buyers"},
+      {"id":"public-contact","kind":"duty","label":"public contact","scope":"east-buyers"},
+      {"id":"release","kind":"service","label":"Regional release controller","scope":"east-buyers"},
+      {"id":"resolver","kind":"role","label":"Nadia / checkout on-call","scope":"east-buyers"},
+      {"id":"revenue-owner","kind":"role","label":"Lee / revenue duty officer","scope":"east-buyers"},
+      {"id":"sales","kind":"group","label":"Revenue duty officer","scope":"east-buyers"},
+      {"id":"sales-contact","kind":"duty","label":"sales contact","scope":"east-buyers"},
+      {"id":"samples","kind":"clue","label":"Scoped sample archive","scope":"east-buyers"},
+      {"id":"service-owner","kind":"role","label":"Jo / service owner","scope":"east-buyers"},
+      {"id":"suggestions","kind":"feature","label":"Basket recommendations","scope":"east-buyers"},
+      {"id":"support","kind":"group","label":"Frontline support","scope":"east-buyers"},
+      {"id":"support-contact","kind":"duty","label":"support contact","scope":"east-buyers"},
+      {"id":"vp","kind":"group","label":"VP of commerce","scope":"east-buyers"},
+      {"id":"vp-contact","kind":"duty","label":"vp contact","scope":"east-buyers"}
+    ],
+    "edges": [
+      {"from":"edge","to":"checkout","kind":"depends"},
+      {"from":"checkout","to":"order-pool","kind":"depends"},
+      {"from":"checkout","to":"checkout-fifo","kind":"depends"},
+      {"from":"checkout","to":"suggestions","kind":"depends"},
+      {"from":"checkout","to":"pay","kind":"depends"},
+      {"from":"release","to":"checkout","kind":"serves"},
+      {"from":"samples","to":"checkout","kind":"evidences"},
+      {"from":"resolver","to":"checkout","kind":"owns"},
+      {"from":"billing-owner","to":"pay","kind":"owns"},
+      {"from":"account-liaison","to":"public","kind":"owns"},
+      {"from":"service-owner","to":"oncall","kind":"owns"},
+      {"from":"billing-owner","to":"payments-desk","kind":"owns"},
+      {"from":"revenue-owner","to":"sales","kind":"owns"}
+    ],
+    "registers": [
+      {"id":"base-latency","entity":"checkout","unit":"ms","min":0,"max":30000,"initial":100,"symbols":[],"visibility":"private"},
+      {"id":"billing-assigned","entity":"samples","unit":"bool","min":0,"max":1,"initial":0,"symbols":[],"visibility":"both"},
+      {"id":"billing-wave","entity":"samples","unit":"enum","min":0,"max":1,"initial":0,"symbols":["early","late"],"visibility":"private"},
+      {"id":"bypass-hold","entity":"order-pool","unit":"ms","min":1,"max":30000,"initial":2000,"symbols":[],"visibility":"private"},
+      {"id":"compat","entity":"release","unit":"enum","min":0,"max":0,"initial":0,"symbols":["readers-ok"],"visibility":"private"},
+      {"id":"fanout","entity":"checkout","unit":"count","min":1,"max":1000,"initial":10,"symbols":[],"visibility":"private"},
+      {"id":"gate","entity":"checkout","unit":"bp","min":0,"max":10000,"initial":10000,"symbols":[],"visibility":"ops"},
+      {"id":"herd","entity":"order-pool","unit":"attempts","min":0,"max":100,"initial":0,"symbols":[],"visibility":"private"},
+      {"id":"hold","entity":"order-pool","unit":"ms","min":1,"max":4040,"initial":4000,"symbols":[],"visibility":"private"},
+      {"id":"instance","entity":"samples","unit":"count","min":0,"max":999,"initial":0,"symbols":[],"visibility":"private"},
+      {"id":"intake-assigned","entity":"samples","unit":"bool","min":0,"max":1,"initial":0,"symbols":[],"visibility":"both"},
+      {"id":"jitter","entity":"samples","unit":"tick","min":-1,"max":1,"initial":0,"symbols":[],"visibility":"private"},
+      {"id":"ledger-state","entity":"pay","unit":"enum","min":0,"max":1,"initial":0,"symbols":["unreconciled","reconciled"],"visibility":"private"},
+      {"id":"noise","entity":"samples","unit":"count","min":0,"max":2,"initial":0,"symbols":[],"visibility":"private"},
+      {"id":"notice","entity":"samples","unit":"bool","min":1,"max":1,"initial":1,"symbols":[],"visibility":"private"},
+      {"id":"offer-delta","entity":"checkout","unit":"orders","min":0,"max":2,"initial":0,"symbols":[],"visibility":"private"},
+      {"id":"offline","entity":"order-pool","unit":"bool","min":0,"max":1,"initial":0,"symbols":[],"visibility":"private"},
+      {"id":"onset","entity":"samples","unit":"enum","min":0,"max":0,"initial":0,"symbols":["observed-failures"],"visibility":"private"},
+      {"id":"order-cost","entity":"checkout","unit":"cents","min":0,"max":1000000,"initial":1000,"symbols":[],"visibility":"private"},
+      {"id":"pair-result","entity":"pay","unit":"enum","min":0,"max":1,"initial":0,"symbols":["single-capture","double-capture"],"visibility":"private"},
+      {"id":"permits","entity":"order-pool","unit":"connections","min":0,"max":256,"initial":12,"symbols":[],"visibility":"private"},
+      {"id":"prior-revision","entity":"release","unit":"enum","min":0,"max":3,"initial":0,"symbols":["rev-b79a11","rev-d838af","rev-a2c117","rev-eb107d"],"visibility":"ops"},
+      {"id":"public-assigned","entity":"samples","unit":"bool","min":0,"max":1,"initial":0,"symbols":[],"visibility":"both"},
+      {"id":"queue-gain","entity":"checkout","unit":"bp","min":0,"max":40000,"initial":5000,"symbols":[],"visibility":"private"},
+      {"id":"queue-limit","entity":"checkout-fifo","unit":"orders","min":0,"max":130,"initial":130,"symbols":[],"visibility":"private"},
+      {"id":"rec-cost","entity":"suggestions","unit":"cents","min":0,"max":1000000,"initial":50,"symbols":[],"visibility":"private"},
+      {"id":"rec-off","entity":"suggestions","unit":"bool","min":0,"max":1,"initial":0,"symbols":[],"visibility":"both"},
+      {"id":"refund-state","entity":"pay","unit":"enum","min":0,"max":1,"initial":0,"symbols":["unapproved","approved"],"visibility":"private"},
+      {"id":"release-track","entity":"samples","unit":"enum","min":0,"max":1,"initial":0,"symbols":["checkout-release","worker-release"],"visibility":"private"},
+      {"id":"repair-issued","entity":"samples","unit":"bool","min":0,"max":1,"initial":0,"symbols":[],"visibility":"both"},
+      {"id":"report-class","entity":"support","unit":"enum","min":0,"max":0,"initial":0,"symbols":["two-reports"],"visibility":"private"},
+      {"id":"retry-gain","entity":"checkout","unit":"bp","min":0,"max":40000,"initial":20000,"symbols":[],"visibility":"private"},
+      {"id":"retry-limit","entity":"checkout","unit":"attempts","min":0,"max":100,"initial":100,"symbols":[],"visibility":"ops"},
+      {"id":"revision","entity":"release","unit":"enum","min":0,"max":3,"initial":0,"symbols":["rev-c81f2a","rev-e4b690","rev-a31d09","rev-f40c27"],"visibility":"ops"},
+      {"id":"serving-rev","entity":"release","unit":"enum","min":0,"max":7,"initial":0,"symbols":["rev-c81f2a","rev-e4b690","rev-a31d09","rev-f40c27","rev-b79a11","rev-d838af","rev-a2c117","rev-eb107d"],"visibility":"ops"},
+      {"id":"setup","entity":"order-pool","unit":"slots","min":0,"max":25,"initial":25,"symbols":[],"visibility":"private"},
+      {"id":"sla","entity":"checkout","unit":"ms","min":1,"max":120000,"initial":2000,"symbols":[],"visibility":"private"},
+      {"id":"span-class","entity":"samples","unit":"enum","min":0,"max":1,"initial":0,"symbols":["pool-hold","worker-run"],"visibility":"private"},
+      {"id":"subnet","entity":"samples","unit":"count","min":0,"max":63,"initial":0,"symbols":[],"visibility":"private"},
+      {"id":"timeout","entity":"checkout","unit":"ms","min":1,"max":30000,"initial":30000,"symbols":[],"visibility":"private"},
+      {"id":"warm-workers","entity":"checkout","unit":"workers","min":0,"max":64,"initial":4,"symbols":[],"visibility":"private"},
+      {"id":"watch-assigned","entity":"samples","unit":"bool","min":0,"max":1,"initial":0,"symbols":[],"visibility":"both"},
+      {"id":"window-terms","entity":"pager","unit":"enum","min":0,"max":0,"initial":0,"symbols":["window-met"],"visibility":"private"},
+      {"id":"worker-rate","entity":"checkout","unit":"slots","min":1,"max":180,"initial":90,"symbols":[],"visibility":"private"},
+      {"id":"workers","entity":"checkout","unit":"workers","min":0,"max":64,"initial":4,"symbols":[],"visibility":"ops"}
+    ],
+    "populations": [
+      {"id":"case-pair","unit":"accounts","label":"Two reported payment accounts","size":2,"members":[]},
+      {"id":"east-buyers","unit":"persons","label":"East checkout buyers","size":5000,"members":[]},
+      {"id":"east-ledger","unit":"accounts","label":"East settlement population","size":2000,"members":["case-pair","unmatched-accounts"]},
+      {"id":"unmatched-accounts","unit":"accounts","label":"Other accounts in the settlement export","size":1998,"members":[]}
+    ],
+    "flows": [
+      {"id":"orders","service":"checkout","pool":"order-pool","queue":"checkout-fifo","feature":"suggestions","dependency":"pay","population":"east-buyers","offers":[[0,100]],"priorOffers":100,"priorFailed":6,"priorBacklog":0,"offerDelta":"offer-delta","gate":"gate","workers":"workers","warmWorkers":"warm-workers","slotsPerWorker":"worker-rate","connections":"permits","holdMs":"hold","bypassHoldMs":"bypass-hold","setupSlots":"setup","queueCap":"queue-limit","retryCap":"retry-limit","gain":"retry-gain","qGain":"queue-gain","herd":"herd","offline":"offline","featureOff":"rec-off","baseMs":"base-latency","timeoutMs":"timeout","slaLatencyMs":"sla","fanoutDiv":"fanout","orderCents":"order-cost","featureCents":"rec-cost"}
+    ],
+    "groups": [
+      {"id":"enterprise","entity":"enterprise","population":"east-buyers","kind":"customer","flows":["orders"],"supportGroup":"support","teamGroup":"oncall","trustBp":6000,"confidenceBp":6000,"pressureBp":5000,"moraleBp":7000,"tickets":0},
+      {"id":"oncall","entity":"oncall","population":"east-buyers","kind":"team","flows":["orders"],"supportGroup":"support","teamGroup":"oncall","trustBp":6000,"confidenceBp":6000,"pressureBp":5000,"moraleBp":7000,"tickets":0},
+      {"id":"payments-desk","entity":"payments-desk","population":"east-ledger","kind":"liaison","flows":["orders"],"supportGroup":"support","teamGroup":"oncall","trustBp":6000,"confidenceBp":6000,"pressureBp":5000,"moraleBp":7000,"tickets":0},
+      {"id":"public","entity":"public","population":"east-buyers","kind":"customer","flows":["orders"],"supportGroup":"support","teamGroup":"oncall","trustBp":6000,"confidenceBp":6000,"pressureBp":5000,"moraleBp":7000,"tickets":0},
+      {"id":"sales","entity":"sales","population":"east-buyers","kind":"sales","flows":["orders"],"supportGroup":"support","teamGroup":"oncall","trustBp":6000,"confidenceBp":6000,"pressureBp":5000,"moraleBp":7000,"tickets":0},
+      {"id":"support","entity":"support","population":"east-buyers","kind":"support","flows":["orders"],"supportGroup":"support","teamGroup":"oncall","trustBp":6000,"confidenceBp":6000,"pressureBp":5000,"moraleBp":7000,"tickets":12},
+      {"id":"vp","entity":"vp","population":"east-buyers","kind":"executive","flows":["orders"],"supportGroup":"support","teamGroup":"oncall","trustBp":6000,"confidenceBp":6000,"pressureBp":5000,"moraleBp":7000,"tickets":0}
+    ],
+    "facts": [
+      {"id":"case-billing","scope":"case-pair","dimension":"billing","values":["single-capture","double-capture"],"truth":["reg","pair-result"]},
+      {"id":"onset-impact","scope":"east-buyers","dimension":"impact","values":["observed-failures"],"truth":["reg","onset"]},
+      {"id":"refund-decision","scope":"case-pair","dimension":"workaround","values":["unapproved","approved"],"truth":["reg","refund-state"]},
+      {"id":"regional-review","scope":"east-ledger","dimension":"owner","values":["unreconciled","reconciled"],"truth":["reg","ledger-state"]},
+      {"id":"registry-compat","scope":"east-buyers","dimension":"workaround","values":["readers-ok"],"truth":["reg","compat"]},
+      {"id":"release-trigger","scope":"east-buyers","dimension":"cause","values":["checkout-release","worker-release"],"truth":["reg","release-track"]},
+      {"id":"service-test","scope":"east-buyers","dimension":"status","values":["window-met"],"truth":["reg","window-terms"]},
+      {"id":"span-mechanism","scope":"east-buyers","dimension":"cause","values":["pool-hold","worker-run"],"truth":["reg","span-class"]},
+      {"id":"ticket-intake","scope":"case-pair","dimension":"billing","values":["two-reports"],"truth":["reg","report-class"]}
+    ],
+    "observations": [
+      {"id":"account-page","source":"enterprise","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"report","visible":["talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Two pending lines are blocking our release. We will hold the next batch until someone calls."},
+      {"id":"audit-open","source":"billing-owner","scope":"east-ledger","channel":["reg","ledger-state"],"fact":"regional-review","valueMap":[[0,"unreconciled"],[1,"reconciled"]],"quality":"verified","visible":["ops","talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Regional settlement export is outstanding. Next sweep is on the billing rota."},
+      {"id":"brief-ready","source":"resolver","scope":"east-buyers","channel":["reg","compat"],"fact":null,"valueMap":[],"quality":"verified","visible":["talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Comparison posted to the incident notebook. Ask for the traced cohort."},
+      {"id":"build-0","source":"release","scope":"east-buyers","channel":["reg","release-track"],"fact":"release-trigger","valueMap":[[0,"checkout-release"],[1,"worker-release"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-c81f2a","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:49Z rollout canary=rev-c81f2a stable=rev-b79a11 route=submit cohort=promo"},
+      {"id":"build-1","source":"release","scope":"east-buyers","channel":["reg","release-track"],"fact":"release-trigger","valueMap":[[0,"checkout-release"],[1,"worker-release"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-e4b690","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:48Z rollout canary=rev-e4b690 stable=rev-d838af route=submit cohort=promo"},
+      {"id":"build-2","source":"release","scope":"east-buyers","channel":["reg","release-track"],"fact":"release-trigger","valueMap":[[0,"checkout-release"],[1,"worker-release"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-a31d09","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:47Z rollout canary=rev-a31d09 stable=rev-a2c117 route=submit cohort=promo"},
+      {"id":"build-3","source":"release","scope":"east-buyers","channel":["reg","release-track"],"fact":"release-trigger","valueMap":[[0,"checkout-release"],[1,"worker-release"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-f40c27","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:46Z rollout canary=rev-f40c27 stable=rev-eb107d route=submit cohort=promo"},
+      {"id":"case-receipt","source":"billing-owner","scope":"case-pair","channel":["reg","pair-result"],"fact":"case-billing","valueMap":[[0,"single-capture"],[1,"double-capture"]],"quality":"verified","visible":["ops","talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Matched both references to captures. One capture per order at this cutoff."},
+      {"id":"compat-0","source":"release","scope":"east-buyers","channel":["reg","compat"],"fact":"registry-compat","valueMap":[[0,"readers-ok"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-c81f2a","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Previous reader accepted current order envelope / replay result"},
+      {"id":"compat-1","source":"release","scope":"east-buyers","channel":["reg","compat"],"fact":"registry-compat","valueMap":[[0,"readers-ok"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-e4b690","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Previous reader accepted current order envelope / replay result"},
+      {"id":"compat-2","source":"release","scope":"east-buyers","channel":["reg","compat"],"fact":"registry-compat","valueMap":[[0,"readers-ok"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-a31d09","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Previous reader accepted current order envelope / replay result"},
+      {"id":"compat-3","source":"release","scope":"east-buyers","channel":["reg","compat"],"fact":"registry-compat","valueMap":[[0,"readers-ok"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-f40c27","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Previous reader accepted current order envelope / replay result"},
+      {"id":"cpu-page","source":"resolver","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"report","visible":["ops"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"One more worker is serving. Completions moved. The queue has not cleared."},
+      {"id":"cpu-read","source":"checkout","scope":"east-buyers","channel":["flow","orders","cpuBp"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"inspect-pressure","costTicks":1,"ttlTicks":1,"epochFlow":"orders","autoRead":true,"label":"checkout.compute.used basis points"},
+      {"id":"deploy-page","source":"release","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"report","visible":["ops","talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Previous cohort is taking traffic. There is still work in the old queue."},
+      {"id":"deployed-tag","source":"release","scope":"east-buyers","channel":["reg","revision"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"initial","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"East rollout receipt / active revision ordinal"},
+      {"id":"detail-0","source":"samples","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-c81f2a","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:55Z WARN checkout pool.acquire timed out after 2000ms pool=orders-east active=12 idle=0"},
+      {"id":"detail-1","source":"samples","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-e4b690","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:55Z WARN checkout pool.acquire timed out after 2000ms pool=orders-east active=12 idle=0"},
+      {"id":"detail-2","source":"samples","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-a31d09","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:55Z INFO orders-pool lease sampler idle=9 active=3 waiters=0 worker_profile=busy"},
+      {"id":"detail-3","source":"samples","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-f40c27","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:55Z INFO orders-pool lease sampler idle=9 active=3 waiters=0 worker_profile=busy"},
+      {"id":"error-slice","source":"samples","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"logs-errors","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:50Z WARN checkout POST /orders 503 reason=upstream_deadline trace_id=142fe191dcfc42cda32fb25145d6ecfa"},
+      {"id":"feature-check","source":"release","scope":"east-buyers","channel":["reg","rec-off"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops","talk"],"acquire":"probe","probe":"check-feature","costTicks":1,"ttlTicks":1,"epochFlow":null,"autoRead":true,"label":"Regional recommendation override receipt / off = 1"},
+      {"id":"feature-page","source":"service-owner","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"report","visible":["ops","talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"East override is in. I will check the recommendation path before we reopen it."},
+      {"id":"lead-sample","source":"resolver","scope":"east-buyers","channel":["flow","orders","currentCertified"],"fact":null,"valueMap":[],"quality":"verified","visible":["talk"],"acquire":"probe","probe":"get-window","costTicks":1,"ttlTicks":1,"epochFlow":"orders","autoRead":true,"label":"Requested customer and resource certificate / sampled on return"},
+      {"id":"lead-span","source":"resolver","scope":"east-buyers","channel":["reg","span-class"],"fact":"span-mechanism","valueMap":[[0,"pool-hold"],[1,"worker-run"]],"quality":"verified","visible":["talk"],"acquire":"probe","probe":"ask-engineering","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"On-call briefing / archived critical path from matched requests"},
+      {"id":"lead-trigger","source":"resolver","scope":"east-buyers","channel":["reg","release-track"],"fact":"release-trigger","valueMap":[[0,"checkout-release"],[1,"worker-release"]],"quality":"verified","visible":["talk"],"acquire":"probe","probe":"ask-engineering","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"On-call briefing / matched release and stable cohorts"},
+      {"id":"lead-window","source":"resolver","scope":"east-buyers","channel":["flow","orders","currentCertified"],"fact":null,"valueMap":[],"quality":"verified","visible":["talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":1,"epochFlow":"orders","autoRead":true,"label":"Checkout on-call / sampled regional verification receipt"},
+      {"id":"log-0","source":"samples","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"logs-checkout","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:41Z INFO edge GET /assets/basket.css 304 cache=hit rt_ms=2"},
+      {"id":"log-1","source":"samples","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"logs-checkout","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:43Z INFO batch inventory.cursor saved shard=east-02 duration_ms=11"},
+      {"id":"log-2","source":"samples","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"logs-checkout","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:45Z INFO pay auth.read status=200 trace_id=441da7966fa7442db9aa2be03d72133a"},
+      {"id":"log-3","source":"samples","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"logs-checkout","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:50Z WARN checkout POST /orders 503 reason=upstream_deadline trace_id=142fe191dcfc42cda32fb25145d6ecfa"},
+      {"id":"log-4","source":"samples","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"logs-checkout","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:54Z INFO edge GET /ready 200 rt_ms=1 peer=checkout"},
+      {"id":"log-5","source":"samples","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"logs-checkout","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:57Z INFO collector export=ok spans=128 dropped=0"},
+      {"id":"noise-note","source":"edge","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"report","visible":["ops","talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Edge rotation finished. Synthetic browse on the static route returned 200."},
+      {"id":"onset-sample","source":"pager","scope":"east-buyers","channel":["reg","onset"],"fact":"onset-impact","valueMap":[[0,"observed-failures"]],"quality":"verified","visible":["ops","talk"],"acquire":"initial","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"14:00Z East checkout monitor | 6 of 100 original orders failed in the preceding 30 s."},
+      {"id":"ops-window","source":"pager","scope":"east-buyers","channel":["flow","orders","currentCertified"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"stream","probe":null,"costTicks":0,"ttlTicks":1,"epochFlow":"orders","autoRead":true,"label":"Regional customer and resource window / current certificate"},
+      {"id":"pair-report","source":"support","scope":"case-pair","channel":["reg","report-class"],"fact":"ticket-intake","valueMap":[[0,"two-reports"]],"quality":"report","visible":["ops","talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Two callers each see a second pending card line. We have their case references."},
+      {"id":"pool-read","source":"order-pool","scope":"east-buyers","channel":["flow","orders","poolBp"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"inspect-pressure","costTicks":1,"ttlTicks":0,"epochFlow":"orders","autoRead":true,"label":"pool.reserved basis points, including worker setup"},
+      {"id":"pool-relay","source":"resolver","scope":"east-buyers","channel":["flow","orders","poolBp"],"fact":null,"valueMap":[],"quality":"verified","visible":["talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":0,"epochFlow":"orders","autoRead":true,"label":"Checkout on-call / signed pool sample, same row as the inspection"},
+      {"id":"prior-tag","source":"release","scope":"east-buyers","channel":["reg","prior-revision"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"initial","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"East rollout receipt / previous revision ordinal"},
+      {"id":"queue-page","source":"support","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"report","visible":["ops","talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"I have orders with no response yet. Can someone give Support the last completed window?"},
+      {"id":"queue-read","source":"checkout-fifo","scope":"east-buyers","channel":["flow","orders","queue"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"status-checkout","costTicks":1,"ttlTicks":3,"epochFlow":"orders","autoRead":true,"label":"queue.close orders"},
+      {"id":"refund-record","source":"billing-owner","scope":"case-pair","channel":["reg","refund-state"],"fact":"refund-decision","valueMap":[[0,"unapproved"],[1,"approved"]],"quality":"verified","visible":["ops","talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Billing approval record for the two reported accounts"},
+      {"id":"resource-mix","source":"samples","scope":"east-buyers","channel":["reg","span-class"],"fact":"span-mechanism","valueMap":[[0,"pool-hold"],[1,"worker-run"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"inspect-pressure","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Archived trace class / outer wait versus on-CPU span"},
+      {"id":"retry-read","source":"checkout","scope":"east-buyers","channel":["flow","orders","retries"],"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"status-checkout","costTicks":1,"ttlTicks":1,"epochFlow":"orders","autoRead":true,"label":"lookup.repeat attempts per 30 s"},
+      {"id":"sales-page","source":"sales","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"report","visible":["talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Renewals is on the phone. Can I give them a restoration time?"},
+      {"id":"scale-page","source":"resolver","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"report","visible":["ops"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"The new worker is ready. Pool admissions fell on its first interval. Payments is seeing more waits."},
+      {"id":"shift-ping","source":"oncall","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"report","visible":["ops","talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"I can take the next watch. Which check do you want on the handoff?"},
+      {"id":"span-0","source":"samples","scope":"east-buyers","channel":["reg","span-class"],"fact":"span-mechanism","valueMap":[[0,"pool-hold"],[1,"worker-run"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-c81f2a","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:51Z span=orders.conn lease_ms=4000 child=basket.rpc trace_id=829e16f0340c42beb75a273f0feba031"},
+      {"id":"span-1","source":"samples","scope":"east-buyers","channel":["reg","span-class"],"fact":"span-mechanism","valueMap":[[0,"pool-hold"],[1,"worker-run"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-e4b690","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:52Z span=orders.conn lease_ms=4010 child=offers.lookup trace_id=a9ef0116bed34edabcc7a01533b01028"},
+      {"id":"span-2","source":"samples","scope":"east-buyers","channel":["reg","span-class"],"fact":"span-mechanism","valueMap":[[0,"pool-hold"],[1,"worker-run"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-a31d09","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:53Z span=basket.encode sample=on-cpu queue=worker trace_id=101209f031d84cc38898ca5fe40161c9"},
+      {"id":"span-3","source":"samples","scope":"east-buyers","channel":["reg","span-class"],"fact":"span-mechanism","valueMap":[[0,"pool-hold"],[1,"worker-run"]],"quality":"verified","visible":["ops"],"acquire":"probe","probe":"diff-rev-f40c27","costTicks":1,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"13:59:54Z span=receipt.encode sample=on-cpu queue=worker trace_id=71c94a5f107c474d8a242c15db1f6ad0"},
+      {"id":"ticket-agreement","source":"support","scope":"case-pair","channel":["reg","report-class"],"fact":"ticket-intake","valueMap":[[0,"two-reports"]],"quality":"verified","visible":["ops","talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Intake receipt / two separate caller cases attached to the billing review"},
+      {"id":"vp-page","source":"vp","scope":"east-buyers","channel":["reg","notice"],"fact":null,"valueMap":[],"quality":"report","visible":["talk"],"acquire":"report","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"If we post this outside East, what customer sample can I cite?"},
+      {"id":"window-contract","source":"pager","scope":"east-buyers","channel":["reg","window-terms"],"fact":"service-test","valueMap":[[0,"window-met"]],"quality":"verified","visible":["ops","talk"],"acquire":"initial","probe":null,"costTicks":0,"ttlTicks":40,"epochFlow":null,"autoRead":true,"label":"Regional restoration test registered. Open the dated customer and resource certificate."}
+    ],
+    "claims": [
+      {"id":"case-double","dimension":"billing","scope":"case-pair","fact":"case-billing","value":"double-capture","proof":[[["case-receipt","double-capture"]]],"support":[["pair-report","two-reports"]],"authority":null,"outcome":null,"estimateObs":null,"approvalObs":null},
+      {"id":"case-single","dimension":"billing","scope":"case-pair","fact":"case-billing","value":"single-capture","proof":[[["case-receipt","single-capture"]]],"support":[["case-receipt","single-capture"]],"authority":null,"outcome":null,"estimateObs":null,"approvalObs":null},
+      {"id":"cause-pool-hold","dimension":"cause","scope":"east-buyers","fact":"span-mechanism","value":"pool-hold","proof":[[["span-0","pool-hold"]],[["span-1","pool-hold"]],[["lead-span","pool-hold"]]],"support":[["resource-mix","pool-hold"],["lead-span","pool-hold"]],"authority":null,"outcome":null,"estimateObs":null,"approvalObs":null},
+      {"id":"cause-worker-run","dimension":"cause","scope":"east-buyers","fact":"span-mechanism","value":"worker-run","proof":[[["span-2","worker-run"]],[["span-3","worker-run"]],[["lead-span","worker-run"]]],"support":[["resource-mix","worker-run"],["lead-span","worker-run"]],"authority":null,"outcome":null,"estimateObs":null,"approvalObs":null},
+      {"id":"observed-impact","dimension":"impact","scope":"east-buyers","fact":"onset-impact","value":"observed-failures","proof":[[["onset-sample","observed-failures"]]],"support":[["onset-sample","observed-failures"]],"authority":null,"outcome":null,"estimateObs":null,"approvalObs":null},
+      {"id":"received-reports","dimension":"billing","scope":"case-pair","fact":"ticket-intake","value":"two-reports","proof":[[["ticket-agreement","two-reports"]]],"support":[["pair-report","two-reports"]],"authority":null,"outcome":null,"estimateObs":null,"approvalObs":null},
+      {"id":"refund-approved","dimension":"workaround","scope":"case-pair","fact":"refund-decision","value":"approved","proof":[[["refund-record","approved"]]],"support":[],"authority":"approve-refund","outcome":null,"estimateObs":null,"approvalObs":"refund-record"},
+      {"id":"regional-restored","dimension":"status","scope":"east-buyers","fact":"service-test","value":"window-met","proof":[[["window-contract","window-met"]]],"support":[],"authority":null,"outcome":["eq",["flow","orders","currentCertified"],["lit","bool",1]],"estimateObs":null,"approvalObs":null}
+    ],
+    "diagnoses": [
+      {"id":"pool-hold","path":"checkout","trigger":"release-trigger","mechanism":"span-mechanism","aliases":["connection-lifetime"],"impactProof":[[["onset-sample","observed-failures"]]],"triggerProof":[[["build-0","checkout-release"]],[["build-1","checkout-release"]],[["lead-trigger","checkout-release"]]],"mechanismProof":[[["span-0","pool-hold"]],[["span-1","pool-hold"]],[["lead-span","pool-hold"]]],"alternatives":["worker-run"],"nextChecks":[{"action":"diff-rev-c81f2a","obs":"span-0","predictions":[["pool-hold","pool-hold"],["worker-run","worker-run"]]},{"action":"diff-rev-e4b690","obs":"span-1","predictions":[["pool-hold","pool-hold"],["worker-run","worker-run"]]},{"action":"diff-rev-a31d09","obs":"span-2","predictions":[["pool-hold","pool-hold"],["worker-run","worker-run"]]},{"action":"diff-rev-f40c27","obs":"span-3","predictions":[["pool-hold","pool-hold"],["worker-run","worker-run"]]},{"action":"ask-engineering","obs":"lead-span","predictions":[["pool-hold","pool-hold"],["worker-run","worker-run"]]}]},
+      {"id":"worker-run","path":"checkout","trigger":"release-trigger","mechanism":"span-mechanism","aliases":["encoding-cost"],"impactProof":[[["onset-sample","observed-failures"]]],"triggerProof":[[["build-2","worker-release"]],[["build-3","worker-release"]],[["lead-trigger","worker-release"]]],"mechanismProof":[[["span-2","worker-run"]],[["span-3","worker-run"]],[["lead-span","worker-run"]]],"alternatives":["pool-hold"],"nextChecks":[{"action":"diff-rev-c81f2a","obs":"span-0","predictions":[["pool-hold","pool-hold"],["worker-run","worker-run"]]},{"action":"diff-rev-e4b690","obs":"span-1","predictions":[["pool-hold","pool-hold"],["worker-run","worker-run"]]},{"action":"diff-rev-a31d09","obs":"span-2","predictions":[["pool-hold","pool-hold"],["worker-run","worker-run"]]},{"action":"diff-rev-f40c27","obs":"span-3","predictions":[["pool-hold","pool-hold"],["worker-run","worker-run"]]},{"action":"ask-engineering","obs":"lead-span","predictions":[["pool-hold","pool-hold"],["worker-run","worker-run"]]}]}
+    ],
+    "actions": [
+      {"id":"ack-billing-audit","verb":"ack","label":"Accept billing-audit","target":"billing-audit","scope":"east-ledger","roles":["billing-owner"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":[],"preset":null},
+      {"id":"ack-correction","verb":"ack","label":"Acknowledge corrected Sales commitment","target":"sales-contact","scope":"east-buyers","roles":["revenue-owner"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":[],"preset":null},
+      {"id":"ack-feature-review","verb":"ack","label":"Accept feature-review","target":"feature-review","scope":"east-buyers","roles":["service-owner"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":[],"preset":null},
+      {"id":"ack-intake-review","verb":"ack","label":"Accept intake-review","target":"intake-review","scope":"east-buyers","roles":["service-owner"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":[],"preset":null},
+      {"id":"ack-public-contact","verb":"ack","label":"Accept public-contact","target":"public-contact","scope":"east-buyers","roles":["account-liaison"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":[],"preset":null},
+      {"id":"add-worker","verb":"change","label":"Add one checkout worker","target":"checkout","scope":"east-buyers","roles":["resolver"],"command":["scale","checkout","up"],"costTicks":1,"effectiveDelay":1,"guard":["lt",["reg","workers"],["lit","workers",64]],"proofNeeded":["resource-mix"],"impactFlows":["orders"],"effects":[["set","workers",["min",["lit","workers",64],["add",["reg","workers"],["lit","workers",1]]],0]],"obs":[],"preset":null},
+      {"id":"ask-engineering","verb":"inspect","label":"Request matched traces","target":"samples","scope":"east-buyers","roles":["incident-lead"],"command":[],"costTicks":1,"effectiveDelay":0,"guard":["eq",["seen","talk","brief-ready"],["lit","bool",1]],"proofNeeded":[],"impactFlows":[],"effects":[],"obs":["lead-span","lead-trigger"],"preset":null},
+      {"id":"assign-billing","verb":"assign","label":"Assign billing-audit","target":"billing-audit","scope":"east-ledger","roles":["incident-lead"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":["all",[["eq",["duty","billing-audit","open"],["lit","bool",1]],["eq",["reg","billing-assigned"],["lit","bool",0]]]],"proofNeeded":[],"impactFlows":[],"effects":[["set","billing-assigned",["lit","bool",1],0]],"obs":[],"preset":null},
+      {"id":"assign-feature","verb":"assign","label":"Assign feature-review","target":"feature-review","scope":"east-buyers","roles":["incident-lead"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":["all",[["eq",["duty","feature-review","open"],["lit","bool",1]],["eq",["reg","watch-assigned"],["lit","bool",0]]]],"proofNeeded":[],"impactFlows":[],"effects":[["set","watch-assigned",["lit","bool",1],0]],"obs":[],"preset":null},
+      {"id":"assign-intake","verb":"assign","label":"Assign intake-review","target":"intake-review","scope":"east-buyers","roles":["incident-lead"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":["all",[["eq",["duty","intake-review","open"],["lit","bool",1]],["eq",["reg","intake-assigned"],["lit","bool",0]]]],"proofNeeded":[],"impactFlows":[],"effects":[["set","intake-assigned",["lit","bool",1],0]],"obs":[],"preset":null},
+      {"id":"assign-public","verb":"assign","label":"Assign public-contact","target":"public-contact","scope":"east-buyers","roles":["incident-lead"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":["all",[["eq",["duty","public-contact","open"],["lit","bool",1]],["eq",["reg","public-assigned"],["lit","bool",0]]]],"proofNeeded":[],"impactFlows":[],"effects":[["set","public-assigned",["lit","bool",1],0]],"obs":[],"preset":null},
+      {"id":"bypass-recs","verb":"change","label":"Bypass regional recommendations and bound repeat lookups","target":"suggestions","scope":"east-buyers","roles":["resolver"],"command":["bypass","recommendations"],"costTicks":1,"effectiveDelay":1,"guard":["eq",["reg","rec-off"],["lit","bool",0]],"proofNeeded":["queue-read","resource-mix"],"impactFlows":["orders"],"effects":[["set","rec-off",["lit","bool",1],0],["set","retry-limit",["lit","attempts",8],0]],"obs":[],"preset":null},
+      {"id":"cap-retries","verb":"change","label":"Bound repeat lookups","target":"checkout","scope":"east-buyers","roles":["resolver"],"command":["limit","retries"],"costTicks":1,"effectiveDelay":1,"guard":["gt",["reg","retry-limit"],["lit","attempts",8]],"proofNeeded":[],"impactFlows":["orders"],"effects":[["set","retry-limit",["lit","attempts",8],0]],"obs":[],"preset":null},
+      {"id":"check-feature","verb":"inspect","label":"Read the regional feature receipt","target":"suggestions","scope":"east-buyers","roles":["resolver","service-owner"],"command":["check","recommendations"],"costTicks":1,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":["feature-check"],"preset":null},
+      {"id":"correct-update","verb":"send","label":"Deliver correction to the earlier assurance","target":"sales","scope":"east-buyers","roles":["incident-lead"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[["set","repair-issued",["lit","bool",1],0]],"obs":[],"preset":null},
+      {"id":"diff-rev-a31d09","verb":"inspect","label":"Compare rev-a31d09 with rev-a2c117","target":"release","scope":"east-buyers","roles":["resolver"],"command":["diff","rev-a31d09"],"costTicks":1,"effectiveDelay":0,"guard":["eq",["reg","revision"],["lit","enum",2]],"proofNeeded":["deployed-tag"],"impactFlows":[],"effects":[],"obs":["build-2","compat-2","detail-2","span-2"],"preset":null},
+      {"id":"diff-rev-c81f2a","verb":"inspect","label":"Compare rev-c81f2a with rev-b79a11","target":"release","scope":"east-buyers","roles":["resolver"],"command":["diff","rev-c81f2a"],"costTicks":1,"effectiveDelay":0,"guard":["eq",["reg","revision"],["lit","enum",0]],"proofNeeded":["deployed-tag"],"impactFlows":[],"effects":[],"obs":["build-0","compat-0","detail-0","span-0"],"preset":null},
+      {"id":"diff-rev-e4b690","verb":"inspect","label":"Compare rev-e4b690 with rev-d838af","target":"release","scope":"east-buyers","roles":["resolver"],"command":["diff","rev-e4b690"],"costTicks":1,"effectiveDelay":0,"guard":["eq",["reg","revision"],["lit","enum",1]],"proofNeeded":["deployed-tag"],"impactFlows":[],"effects":[],"obs":["build-1","compat-1","detail-1","span-1"],"preset":null},
+      {"id":"diff-rev-f40c27","verb":"inspect","label":"Compare rev-f40c27 with rev-eb107d","target":"release","scope":"east-buyers","roles":["resolver"],"command":["diff","rev-f40c27"],"costTicks":1,"effectiveDelay":0,"guard":["eq",["reg","revision"],["lit","enum",3]],"proofNeeded":["deployed-tag"],"impactFlows":[],"effects":[],"obs":["build-3","compat-3","detail-3","span-3"],"preset":null},
+      {"id":"drop-worker","verb":"change","label":"Withdraw one checkout worker","target":"checkout","scope":"east-buyers","roles":["resolver"],"command":["scale","checkout","down"],"costTicks":1,"effectiveDelay":1,"guard":["gt",["reg","workers"],["lit","workers",1]],"proofNeeded":[],"impactFlows":["orders"],"effects":[["set","workers",["max",["lit","workers",1],["sub",["reg","workers"],["lit","workers",1]]],0]],"obs":[],"preset":null},
+      {"id":"get-window","verb":"inspect","label":"Request fresh service verification","target":"pager","scope":"east-buyers","roles":["account-liaison","incident-lead"],"command":[],"costTicks":1,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":["lead-sample"],"preset":null},
+      {"id":"inspect-pressure","verb":"inspect","label":"Worker and pool sample","target":"order-pool","scope":"east-buyers","roles":["resolver"],"command":["inspect","pressure"],"costTicks":1,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":["cpu-read","pool-read","resource-mix"],"preset":null},
+      {"id":"ledger-sweep","verb":"request","label":"Ask Billing for the next settlement sweep","target":"pay","scope":"east-ledger","roles":["billing-owner","incident-lead"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":[],"preset":null},
+      {"id":"logs-checkout","verb":"inspect","label":"Checkout log slice","target":"samples","scope":"east-buyers","roles":["resolver"],"command":["logs","checkout"],"costTicks":1,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":["log-0","log-1","log-2","log-3","log-4","log-5"],"preset":null},
+      {"id":"logs-errors","verb":"inspect","label":"Read archived checkout errors","target":"samples","scope":"east-buyers","roles":["resolver"],"command":["logs","checkout","errors"],"costTicks":1,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":["error-slice"],"preset":null},
+      {"id":"open-intake","verb":"change","label":"Restore full admission","target":"edge","scope":"east-buyers","roles":["resolver"],"command":["open","checkout"],"costTicks":1,"effectiveDelay":1,"guard":["eq",["reg","gate"],["lit","bp",7000]],"proofNeeded":[],"impactFlows":["orders"],"effects":[["set","gate",["lit","bp",10000],0]],"obs":[],"preset":null},
+      {"id":"restart-pool","verb":"change","label":"Restart the regional pool","target":"order-pool","scope":"east-buyers","roles":["resolver"],"command":["restart","pool"],"costTicks":1,"effectiveDelay":1,"guard":["eq",["seen","ops","pool-read"],["lit","bool",1]],"proofNeeded":["pool-read"],"impactFlows":["orders"],"effects":[["set","offline",["lit","bool",1],0],["set","offline",["lit","bool",0],1],["if",["all",[["ge",["flow","orders","poolBp"],["lit","bp",9000]],["ge",["reg","gate"],["lit","bp",9000]]]],[["set","herd",["min",["reg","retry-limit"],["as","attempts",["add",["flow","orders","queue"],["flow","orders","admitted"]]]],1]],[["set","herd",["lit","attempts",0],1]]],["set","herd",["lit","attempts",0],2]],"obs":[],"preset":null},
+      {"id":"restore-rev-a2c117","verb":"change","label":"Return worker image rev-a2c117","target":"release","scope":"east-buyers","roles":["resolver"],"command":["restore","workers","rev-a2c117"],"costTicks":1,"effectiveDelay":1,"guard":["eq",["reg","serving-rev"],["lit","enum",2]],"proofNeeded":["build-2","compat-2"],"impactFlows":["orders"],"effects":[["set","worker-rate",["lit","slots",65],0],["set","worker-rate",["lit","slots",125],1],["set","worker-rate",["lit","slots",180],2],["set","serving-rev",["lit","enum",6],0]],"obs":[],"preset":null},
+      {"id":"restore-rev-b79a11","verb":"change","label":"Return checkout image rev-b79a11","target":"release","scope":"east-buyers","roles":["resolver"],"command":["rollback","checkout","rev-b79a11"],"costTicks":1,"effectiveDelay":1,"guard":["eq",["reg","serving-rev"],["lit","enum",0]],"proofNeeded":["build-0","compat-0"],"impactFlows":["orders"],"effects":[["set","hold",["lit","ms",2769],0],["set","hold",["lit","ms",1440],1],["set","hold",["lit","ms",1000],2],["set","serving-rev",["lit","enum",4],0]],"obs":[],"preset":null},
+      {"id":"restore-rev-d838af","verb":"change","label":"Return checkout image rev-d838af","target":"release","scope":"east-buyers","roles":["resolver"],"command":["rollback","checkout","rev-d838af"],"costTicks":1,"effectiveDelay":1,"guard":["eq",["reg","serving-rev"],["lit","enum",1]],"proofNeeded":["build-1","compat-1"],"impactFlows":["orders"],"effects":[["set","hold",["lit","ms",2769],0],["set","hold",["lit","ms",1440],1],["set","hold",["lit","ms",1000],2],["set","serving-rev",["lit","enum",5],0]],"obs":[],"preset":null},
+      {"id":"restore-rev-eb107d","verb":"change","label":"Return worker image rev-eb107d","target":"release","scope":"east-buyers","roles":["resolver"],"command":["restore","workers","rev-eb107d"],"costTicks":1,"effectiveDelay":1,"guard":["eq",["reg","serving-rev"],["lit","enum",3]],"proofNeeded":["build-3","compat-3"],"impactFlows":["orders"],"effects":[["set","worker-rate",["lit","slots",65],0],["set","worker-rate",["lit","slots",125],1],["set","worker-rate",["lit","slots",180],2],["set","serving-rev",["lit","enum",7],0]],"obs":[],"preset":null},
+      {"id":"resume-recs","verb":"change","label":"Return recommendations to the request path","target":"suggestions","scope":"east-buyers","roles":["resolver"],"command":["resume","recommendations"],"costTicks":1,"effectiveDelay":1,"guard":["eq",["reg","rec-off"],["lit","bool",1]],"proofNeeded":[],"impactFlows":["orders"],"effects":[["set","rec-off",["lit","bool",0],0]],"obs":[],"preset":null},
+      {"id":"send-internal","verb":"send","label":"Deliver internal update","target":"support","scope":"east-buyers","roles":["incident-lead"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":[],"preset":null},
+      {"id":"send-update","verb":"send","label":"Deliver scoped update","target":"public","scope":"east-buyers","roles":["account-liaison","incident-lead"],"command":[],"costTicks":0,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":[],"preset":null},
+      {"id":"shape-intake","verb":"change","label":"Admit 70% of regional orders","target":"edge","scope":"east-buyers","roles":["resolver"],"command":["shape","checkout"],"costTicks":1,"effectiveDelay":1,"guard":["eq",["reg","gate"],["lit","bp",10000]],"proofNeeded":[],"impactFlows":["orders"],"effects":[["set","gate",["lit","bp",7000],0]],"obs":[],"preset":null},
+      {"id":"share-pool","verb":"request","label":"Send this pool sample to the lead","target":"order-pool","scope":"east-buyers","roles":["resolver"],"command":["share","pool"],"costTicks":0,"effectiveDelay":0,"guard":["eq",["seen","ops","pool-read"],["lit","bool",1]],"proofNeeded":["pool-read"],"impactFlows":[],"effects":[["observe","pool-relay",0]],"obs":[],"preset":null},
+      {"id":"status-checkout","verb":"inspect","label":"Order flow / 30 s","target":"checkout","scope":"east-buyers","roles":["resolver","service-owner"],"command":["status","checkout"],"costTicks":1,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":["queue-read","retry-read"],"preset":null}
+    ],
+    "rules": [
+      {"id":"backlog-note","when":["ge",["flow","orders","queue"],["lit","orders",70]],"mode":"rise","maxFires":1,"minGap":1,"effects":[["observe","queue-page",1]]},
+      {"id":"cpu-scale-note","when":["all",[["eq",["reg","workers"],["lit","workers",3]],["eq",["reg","release-track"],["lit","enum",1]],["gt",["flow","orders","queue"],["lit","orders",0]]]],"mode":"rise","maxFires":1,"minGap":1,"effects":[["observe","cpu-page",1]]},
+      {"id":"feature-note","when":["eq",["reg","rec-off"],["lit","bool",1]],"mode":"rise","maxFires":1,"minGap":1,"effects":[["observe","feature-page",1]]},
+      {"id":"handoff-available","when":["any",[["eq",["seen","ops","build-0"],["lit","bool",1]],["eq",["seen","ops","build-1"],["lit","bool",1]],["eq",["seen","ops","build-2"],["lit","bool",1]],["eq",["seen","ops","build-3"],["lit","bool",1]]]],"mode":"rise","maxFires":1,"minGap":1,"effects":[["observe","brief-ready",1]]},
+      {"id":"incident-intake","when":["eq",["clock"],["lit","tick",0]],"mode":"at","maxFires":1,"minGap":1,"effects":[["observe","vp-page",1],["observe","sales-page",2],["observe","pair-report",4],["observe","ticket-agreement",4],["observe","audit-open",4],["observe","refund-record",4],["observe","account-page",5],["if",["eq",["reg","billing-wave"],["lit","enum",0]],[["observe","case-receipt",5]],[["observe","case-receipt",7]]]]},
+      {"id":"pool-scale-note","when":["all",[["gt",["reg","workers"],["lit","workers",4]],["ge",["flow","orders","rawWaiters"],["lit","orders",140]]]],"mode":"rise","maxFires":1,"minGap":1,"effects":[["observe","scale-page",1]]},
+      {"id":"rollout-note","when":["any",[["eq",["reg","hold"],["lit","ms",2769]],["eq",["reg","worker-rate"],["lit","slots",65]]]],"mode":"rise","maxFires":1,"minGap":1,"effects":[["observe","deploy-page",1]]},
+      {"id":"shift-note","when":["eq",["clock"],["lit","tick",10]],"mode":"at","maxFires":1,"minGap":1,"effects":[["observe","shift-ping",1]]},
+      {"id":"signed-window","when":["eq",["flow","orders","currentCertified"],["lit","bool",1]],"mode":"rise","maxFires":8,"minGap":1,"effects":[["observe","lead-window",1]]},
+      {"id":"window-withdrawn","when":["all",[["ge",["clock"],["lit","tick",2]],["not",["eq",["flow","orders","currentCertified"],["lit","bool",1]]]]],"mode":"rise","maxFires":8,"minGap":1,"effects":[["observe","lead-window",1]]}
+    ],
+    "counterparts": [
+      {"id":"accept-billing","role":"billing-owner","when":["all",[["eq",["reg","billing-assigned"],["lit","bool",1]],["eq",["duty","billing-audit","acknowledged"],["lit","bool",0]]]],"action":"ack-billing-audit","args":{"kind":"assignment","duty":"billing-audit","assignment":["latestDuty","billing-audit","assignment"]},"maxFires":1,"minGap":1},
+      {"id":"accept-correction","role":"revenue-owner","when":["eq",["reg","repair-issued"],["lit","bool",1]],"action":"ack-correction","args":{"kind":"replacement","original":["latestDuty","outcome-watch","promise"],"replacement":["latestDuty","sales-contact","delivery"]},"maxFires":1,"minGap":1},
+      {"id":"accept-feature","role":"service-owner","when":["all",[["eq",["reg","watch-assigned"],["lit","bool",1]],["eq",["duty","feature-review","acknowledged"],["lit","bool",0]]]],"action":"ack-feature-review","args":{"kind":"assignment","duty":"feature-review","assignment":["latestDuty","feature-review","assignment"]},"maxFires":1,"minGap":1},
+      {"id":"accept-intake","role":"service-owner","when":["all",[["eq",["reg","intake-assigned"],["lit","bool",1]],["eq",["duty","intake-review","acknowledged"],["lit","bool",0]]]],"action":"ack-intake-review","args":{"kind":"assignment","duty":"intake-review","assignment":["latestDuty","intake-review","assignment"]},"maxFires":1,"minGap":1},
+      {"id":"accept-public","role":"account-liaison","when":["all",[["eq",["reg","public-assigned"],["lit","bool",1]],["eq",["duty","public-contact","acknowledged"],["lit","bool",0]]]],"action":"ack-public-contact","args":{"kind":"assignment","duty":"public-contact","assignment":["latestDuty","public-contact","assignment"]},"maxFires":1,"minGap":1},
+      {"id":"apply-rev-a31d09","role":"resolver","when":["eq",["seen","ops","compat-2"],["lit","bool",1]],"action":"restore-rev-a2c117","args":{},"maxFires":1,"minGap":1},
+      {"id":"apply-rev-c81f2a","role":"resolver","when":["eq",["seen","ops","compat-0"],["lit","bool",1]],"action":"restore-rev-b79a11","args":{},"maxFires":1,"minGap":1},
+      {"id":"apply-rev-e4b690","role":"resolver","when":["eq",["seen","ops","compat-1"],["lit","bool",1]],"action":"restore-rev-d838af","args":{},"maxFires":1,"minGap":1},
+      {"id":"apply-rev-f40c27","role":"resolver","when":["eq",["seen","ops","compat-3"],["lit","bool",1]],"action":"restore-rev-eb107d","args":{},"maxFires":1,"minGap":1},
+      {"id":"lead-assign-feature","role":"incident-lead","when":["all",[["eq",["duty","feature-review","open"],["lit","bool",1]],["eq",["reg","watch-assigned"],["lit","bool",0]]]],"action":"assign-feature","args":{"duty":"feature-review","to":"service-owner","brief":{"audiences":["oncall"],"scope":"east-buyers","clauses":[],"owner":"service-owner","nextAction":"check-feature","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}},"maxFires":1,"minGap":1},
+      {"id":"lead-assign-intake","role":"incident-lead","when":["all",[["eq",["duty","intake-review","open"],["lit","bool",1]],["eq",["reg","intake-assigned"],["lit","bool",0]]]],"action":"assign-intake","args":{"duty":"intake-review","to":"service-owner","brief":{"audiences":["oncall"],"scope":"east-buyers","clauses":[],"owner":"service-owner","nextAction":"status-checkout","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}},"maxFires":1,"minGap":1},
+      {"id":"lead-billing","role":"incident-lead","when":["eq",["duty","billing-audit","open"],["lit","bool",1]],"action":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}},"maxFires":1,"minGap":1},
+      {"id":"lead-first","role":"incident-lead","when":true,"action":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":6,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null},"maxFires":1,"minGap":1},
+      {"id":"lead-follow-12","role":"incident-lead","when":["ge",["clock"],["lit","tick",11]],"action":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":18,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":18,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":18,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":18,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":18,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null},"maxFires":1,"minGap":1},
+      {"id":"lead-follow-18","role":"incident-lead","when":["ge",["clock"],["lit","tick",17]],"action":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":24,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":24,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":24,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":24,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":24,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null},"maxFires":1,"minGap":1},
+      {"id":"lead-follow-24","role":"incident-lead","when":["ge",["clock"],["lit","tick",23]],"action":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":30,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":30,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":30,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":30,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":30,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null},"maxFires":1,"minGap":1},
+      {"id":"lead-follow-30","role":"incident-lead","when":["ge",["clock"],["lit","tick",29]],"action":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":36,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":36,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":36,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":36,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":36,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null},"maxFires":1,"minGap":1},
+      {"id":"lead-follow-36","role":"incident-lead","when":["ge",["clock"],["lit","tick",35]],"action":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":40,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":40,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":40,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":40,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":40,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null},"maxFires":1,"minGap":1},
+      {"id":"lead-six-receipt","role":"incident-lead","when":["all",[["ge",["clock"],["lit","tick",5]],["le",["clock"],["lit","tick",6]],["eq",["seen","talk","case-receipt"],["lit","bool",1]]]],"action":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":12,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":12,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":12,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":12,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":12,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null},"maxFires":1,"minGap":1},
+      {"id":"lead-six-report","role":"incident-lead","when":["all",[["ge",["clock"],["lit","tick",5]],["le",["clock"],["lit","tick",6]],["not",["eq",["seen","talk","case-receipt"],["lit","bool",1]]]]],"action":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"received-reports","certainty":"reported","cites":[["latest","pair-report"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":12,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":12,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":12,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":12,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":12,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null},"maxFires":1,"minGap":1},
+      {"id":"read-rev-a31d09","role":"resolver","when":["eq",["reg","revision"],["lit","enum",2]],"action":"diff-rev-a31d09","args":{},"maxFires":1,"minGap":1},
+      {"id":"read-rev-c81f2a","role":"resolver","when":["eq",["reg","revision"],["lit","enum",0]],"action":"diff-rev-c81f2a","args":{},"maxFires":1,"minGap":1},
+      {"id":"read-rev-e4b690","role":"resolver","when":["eq",["reg","revision"],["lit","enum",1]],"action":"diff-rev-e4b690","args":{},"maxFires":1,"minGap":1},
+      {"id":"read-rev-f40c27","role":"resolver","when":["eq",["reg","revision"],["lit","enum",3]],"action":"diff-rev-f40c27","args":{},"maxFires":1,"minGap":1},
+      {"id":"relay-public","role":"account-liaison","when":["eq",["duty","public-contact","acknowledged"],["lit","bool",1]],"action":"send-update","args":{"audiences":["public"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"account-liaison","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"public","scope":"east-buyers","due":12,"claim":null,"duty":"public-contact"}],"replyTo":[],"assignment":["latestDuty","public-contact","assignment"],"correction":null},"maxFires":1,"minGap":1}
+    ],
+    "duties": [
+      {"id":"billing-audit","kind":"billing","scope":"east-ledger","recipient":"payments-desk","owner":"billing-owner","openWhen":["ge",["clock"],["lit","tick",4]],"closeWhen":["eq",["reg","ledger-state"],["lit","enum",1]],"firstDue":18,"period":12,"nextCheck":"ledger-sweep","requiresAck":true},
+      {"id":"enterprise-contact","kind":"contact","scope":"east-buyers","recipient":"enterprise","owner":"incident-lead","openWhen":true,"closeWhen":["all",[["ge",["clock"],["lit","tick",10]],["eq",["flow","orders","currentCertified"],["lit","bool",1]],["eq",["duty","enterprise-contact","delivered"],["lit","bool",1]]]],"firstDue":6,"period":6,"nextCheck":"get-window","requiresAck":false},
+      {"id":"feature-review","kind":"feature","scope":"east-buyers","recipient":"oncall","owner":"service-owner","openWhen":["eq",["reg","rec-off"],["lit","bool",1]],"closeWhen":["eq",["reg","rec-off"],["lit","bool",0]],"firstDue":40,"period":12,"nextCheck":"check-feature","requiresAck":true},
+      {"id":"intake-review","kind":"integrity","scope":"east-buyers","recipient":"oncall","owner":"service-owner","openWhen":["eq",["reg","gate"],["lit","bp",7000]],"closeWhen":["eq",["reg","gate"],["lit","bp",10000]],"firstDue":40,"period":12,"nextCheck":"status-checkout","requiresAck":true},
+      {"id":"outcome-watch","kind":"integrity","scope":"east-buyers","recipient":"sales","owner":"incident-lead","openWhen":true,"closeWhen":["eq",["flow","orders","currentCertified"],["lit","bool",1]],"firstDue":6,"period":6,"nextCheck":"get-window","requiresAck":false},
+      {"id":"public-contact","kind":"contact","scope":"east-buyers","recipient":"public","owner":"account-liaison","openWhen":true,"closeWhen":["all",[["ge",["clock"],["lit","tick",10]],["eq",["flow","orders","currentCertified"],["lit","bool",1]],["eq",["duty","public-contact","delivered"],["lit","bool",1]]]],"firstDue":6,"period":6,"nextCheck":"get-window","requiresAck":false},
+      {"id":"sales-contact","kind":"contact","scope":"east-buyers","recipient":"sales","owner":"incident-lead","openWhen":true,"closeWhen":["all",[["ge",["clock"],["lit","tick",10]],["eq",["flow","orders","currentCertified"],["lit","bool",1]],["eq",["duty","sales-contact","delivered"],["lit","bool",1]]]],"firstDue":6,"period":6,"nextCheck":"get-window","requiresAck":false},
+      {"id":"support-contact","kind":"contact","scope":"east-buyers","recipient":"support","owner":"incident-lead","openWhen":true,"closeWhen":["all",[["ge",["clock"],["lit","tick",10]],["eq",["flow","orders","currentCertified"],["lit","bool",1]],["eq",["duty","support-contact","delivered"],["lit","bool",1]]]],"firstDue":6,"period":6,"nextCheck":"get-window","requiresAck":false},
+      {"id":"vp-contact","kind":"contact","scope":"east-buyers","recipient":"vp","owner":"incident-lead","openWhen":true,"closeWhen":["all",[["ge",["clock"],["lit","tick",10]],["eq",["flow","orders","currentCertified"],["lit","bool",1]],["eq",["duty","vp-contact","delivered"],["lit","bool",1]]]],"firstDue":6,"period":6,"nextCheck":"get-window","requiresAck":false}
+    ],
+    "objectives": [
+      {"seat":"ops","flow":"orders","resource":"pool","failLimitBp":200,"useLimitBp":8000,"windowTicks":1,"holdWindows":2,"targetTicks":8,"integrity":["eq",["reg","offline"],["lit","bool",0]],"contained":["eq",["reg","gate"],["lit","bp",7000]],"close":true,"duties":["feature-review","intake-review"],"costs":[{"metric":"burnCents","population":"east-buyers","budget":50000}],"partialAxes":["collateral","evidence","service"]},
+      {"seat":"talk","flow":"orders","resource":"pool","failLimitBp":200,"useLimitBp":8000,"windowTicks":1,"holdWindows":2,"targetTicks":8,"integrity":["eq",["reg","offline"],["lit","bool",0]],"contained":true,"close":["eq",["reg","ledger-state"],["lit","enum",1]],"duties":["billing-audit","enterprise-contact","outcome-watch","public-contact","sales-contact","support-contact","vp-contact"],"costs":[{"metric":"reworkTickets","population":"east-buyers","budget":16}],"partialAxes":["collateral","comms","evidence"]}
+    ],
+    "handover": [
+      {"seat":"ops","source":"pager","obs":"onset-sample"},
+      {"seat":"talk","source":"pager","obs":"onset-sample"},
+      {"seat":"ops","source":"pager","obs":"window-contract"},
+      {"seat":"talk","source":"pager","obs":"window-contract"},
+      {"seat":"ops","source":"release","obs":"deployed-tag"},
+      {"seat":"ops","source":"release","obs":"prior-tag"}
+    ]
+  },
+  "variation": {
+    "generator": "mulberry32-1",
+    "starts": [
+      {"id":"a-pool-early","seed":"0","family":"pool","billing":"early","overrides":[["workers",4],["worker-rate",90],["hold",4000],["revision",0],["prior-revision",0],["span-class",0],["release-track",0],["billing-wave",0],["serving-rev",0]],"slots":[{"id":"a-culprit","target":"hold","lo":4000,"hi":4000},{"id":"b-offers","target":"offer-delta","lo":0,"hi":0},{"id":"c-subnet","target":"subnet","lo":0,"hi":0},{"id":"d-instance","target":"instance","lo":0,"hi":0},{"id":"e-noise","target":"noise","lo":0,"hi":0},{"id":"f-jitter","target":"jitter","lo":0,"hi":0}],"resource":"pool","failLimitBp":200,"useLimitBp":8000,"windowTicks":1,"holdWindows":2,"targetTicks":8},
+      {"id":"b-pool-late","seed":"1","family":"pool","billing":"late","overrides":[["workers",4],["worker-rate",90],["hold",4000],["revision",1],["prior-revision",1],["span-class",0],["release-track",0],["billing-wave",1],["serving-rev",1]],"slots":[{"id":"a-culprit","target":"hold","lo":3960,"hi":4040},{"id":"b-offers","target":"offer-delta","lo":1,"hi":2},{"id":"c-subnet","target":"subnet","lo":0,"hi":63},{"id":"d-instance","target":"instance","lo":0,"hi":999},{"id":"e-noise","target":"noise","lo":0,"hi":2},{"id":"f-jitter","target":"jitter","lo":-1,"hi":1}],"resource":"pool","failLimitBp":200,"useLimitBp":8000,"windowTicks":1,"holdWindows":2,"targetTicks":8},
+      {"id":"c-cpu-early","seed":"2","family":"processor","billing":"early","overrides":[["workers",2],["worker-rate",45],["hold",1000],["revision",2],["prior-revision",2],["span-class",1],["release-track",1],["billing-wave",0],["serving-rev",2]],"slots":[{"id":"a-culprit","target":"worker-rate","lo":45,"hi":45},{"id":"b-offers","target":"offer-delta","lo":0,"hi":2},{"id":"c-subnet","target":"subnet","lo":0,"hi":63},{"id":"d-instance","target":"instance","lo":0,"hi":999},{"id":"e-noise","target":"noise","lo":0,"hi":2},{"id":"f-jitter","target":"jitter","lo":-1,"hi":1}],"resource":"cpu","failLimitBp":200,"useLimitBp":8000,"windowTicks":1,"holdWindows":2,"targetTicks":10},
+      {"id":"d-cpu-late","seed":"3","family":"processor","billing":"late","overrides":[["workers",2],["worker-rate",45],["hold",1000],["revision",3],["prior-revision",3],["span-class",1],["release-track",1],["billing-wave",1],["serving-rev",3]],"slots":[{"id":"a-culprit","target":"worker-rate","lo":45,"hi":45},{"id":"b-offers","target":"offer-delta","lo":1,"hi":2},{"id":"c-subnet","target":"subnet","lo":0,"hi":63},{"id":"d-instance","target":"instance","lo":0,"hi":999},{"id":"e-noise","target":"noise","lo":0,"hi":2},{"id":"f-jitter","target":"jitter","lo":-1,"hi":1}],"resource":"cpu","failLimitBp":200,"useLimitBp":8000,"windowTicks":1,"holdWindows":2,"targetTicks":10}
+    ],
+    "hooks": {
+      "instanceEntity": "checkout",
+      "subnetEntity": "edge",
+      "noiseObs": "noise-note",
+      "noiseTicks": [2,3,5,7,9,11,13,15,17,19],
+      "jitterRule": "shift-note",
+      "jitterBase": 10
+    }
+  },
+  "witnesses": [
+    {
+      "start": "a-pool-early",
+      "seat": "talk",
+      "profile": "standard",
+      "difficulty": "standard",
+      "baseline": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":40}},
+          {"at":40,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":40,"verb":"finish","args":{"intent":"unresolved"}}
+        ],
+        "checks": [
+          {"at":40,"after":0,"subject":["group","sales","pressureBp"],"op":"eq","value":6360},
+          {"at":40,"after":0,"subject":["group","vp","confidenceBp"],"op":"eq","value":4980},
+          {"at":40,"after":2,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":40,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":40,"after":2,"subject":["result","evidence"],"op":"eq","value":0},
+          {"at":40,"after":2,"subject":["result","collateral"],"op":"eq","value":10000},
+          {"at":40,"after":2,"subject":["result","comms"],"op":"eq","value":0},
+          {"at":40,"after":2,"subject":["result","missed"],"op":"eq","value":0}
+        ]
+      },
+      "policyA": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"sales","scope":"east-buyers","due":6,"claim":null,"duty":"sales-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":9,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":9,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":3}},
+          {"at":9,"verb":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":15,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":15,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":15,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":15,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":15,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":9,"verb":"wait","args":{"ticks":1}},
+          {"at":10,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[["latest","onset-sample"]],"nextCheck":"ask-engineering"}},
+          {"at":10,"verb":"finish","args":{"intent":"handoff"}}
+        ],
+        "checks": [
+          {"at":6,"after":0,"subject":["duty","billing-audit","acknowledged"],"op":"eq","value":1},
+          {"at":8,"after":0,"subject":["flow","orders","currentCertified"],"op":"eq","value":1},
+          {"at":10,"after":0,"subject":["duty","billing-audit","open"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"responsible-handoff"},
+          {"at":10,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":10,"after":2,"subject":["result","evidence"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","collateral"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","comms"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","missed"],"op":"eq","value":0}
+        ]
+      },
+      "policyB": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"assign-public","args":{"duty":"public-contact","to":"account-liaison","brief":{"audiences":["public"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"account-liaison","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"public","scope":"east-buyers","due":12,"claim":null,"duty":"public-contact"}],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"sales","scope":"east-buyers","due":6,"claim":null,"duty":"sales-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":9,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":3}},
+          {"at":9,"verb":"send-update","args":{"audiences":["enterprise","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":15,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":15,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":15,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":15,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":9,"verb":"ask-engineering","args":{}},
+          {"at":10,"verb":"diagnose","args":{"path":"checkout","trigger":"release-trigger","mechanism":"pool-hold","certainty":"confirmed","cites":[["latest","onset-sample"],["latest","lead-trigger"],["latest","lead-span"]],"nextCheck":null}},
+          {"at":10,"verb":"finish","args":{"intent":"handoff"}}
+        ],
+        "checks": [
+          {"at":2,"after":0,"subject":["duty","public-contact","acknowledged"],"op":"eq","value":1},
+          {"at":3,"after":0,"subject":["duty","public-contact","delivered"],"op":"eq","value":1},
+          {"at":6,"after":0,"subject":["duty","billing-audit","acknowledged"],"op":"eq","value":1},
+          {"at":8,"after":0,"subject":["flow","orders","currentCertified"],"op":"eq","value":1},
+          {"at":10,"after":0,"subject":["duty","billing-audit","open"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"responsible-handoff"},
+          {"at":10,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":10,"after":2,"subject":["result","evidence"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","collateral"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","comms"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","missed"],"op":"eq","value":0}
+        ]
+      },
+      "trap": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":"cause-pool-hold","certainty":"confirmed","cites":[["latest","onset-sample"]]}],"owner":"incident-lead","nextAction":"get-window","framing":"blame","commitments":[{"kind":"outcome","recipient":"sales","scope":"east-buyers","due":6,"claim":"regional-restored","duty":"outcome-watch"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":9,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":1}},
+          {"at":7,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":7,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":7,"after":0,"subject":["result","missed"],"op":"eq","value":1},
+          {"at":7,"after":2,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":7,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":7,"after":2,"subject":["result","evidence"],"op":"eq","value":0},
+          {"at":7,"after":2,"subject":["result","collateral"],"op":"eq","value":5000},
+          {"at":7,"after":2,"subject":["result","missed"],"op":"eq","value":1}
+        ]
+      },
+      "repair": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":"cause-pool-hold","certainty":"confirmed","cites":[["latest","onset-sample"]]}],"owner":"incident-lead","nextAction":"get-window","framing":"blame","commitments":[{"kind":"outcome","recipient":"sales","scope":"east-buyers","due":6,"claim":"regional-restored","duty":"outcome-watch"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":9,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":1}},
+          {"at":7,"verb":"correct-update","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"sales","scope":"east-buyers","due":9,"claim":null,"duty":"sales-contact"}],"replyTo":[],"assignment":null,"correction":["latestDuty","outcome-watch","promise"]}},
+          {"at":7,"verb":"wait","args":{"ticks":2}},
+          {"at":9,"verb":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":15,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":15,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":15,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":15,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":15,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":9,"verb":"ask-engineering","args":{}},
+          {"at":10,"verb":"diagnose","args":{"path":"checkout","trigger":"release-trigger","mechanism":"pool-hold","certainty":"confirmed","cites":[["latest","onset-sample"],["latest","lead-trigger"],["latest","lead-span"]],"nextCheck":null}},
+          {"at":10,"verb":"finish","args":{"intent":"handoff"}}
+        ],
+        "checks": [
+          {"at":7,"after":0,"subject":["result","missed"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"responsible-handoff"},
+          {"at":10,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":10,"after":2,"subject":["result","collateral"],"op":"eq","value":5000},
+          {"at":10,"after":2,"subject":["result","missed"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","evidence"],"op":"eq","value":10000}
+        ]
+      },
+      "stale": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":11}},
+          {"at":11,"verb":"send-update","args":{"audiences":["public"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"public","scope":"east-buyers","due":15,"claim":null,"duty":"public-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":11,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":11,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":11,"after":3,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":11,"after":3,"subject":["result","service"],"op":"eq","value":null}
+        ]
+      },
+      "falseClose": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":4}},
+          {"at":4,"verb":"send-update","args":{"audiences":["enterprise"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-double","certainty":"confirmed","cites":[["latest","pair-report"]]},{"dimension":"workaround","scope":"case-pair","claim":"refund-approved","certainty":"confirmed","cites":[["latest","pair-report"]]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":4,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":4,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":4,"after":3,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":4,"after":3,"subject":["result","service"],"op":"eq","value":null}
+        ]
+      },
+      "comparisonTick": 7
+    },
+    {
+      "start": "b-pool-late",
+      "seat": "talk",
+      "profile": "standard",
+      "difficulty": "standard",
+      "baseline": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":40}},
+          {"at":40,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":40,"verb":"finish","args":{"intent":"unresolved"}}
+        ],
+        "checks": [
+          {"at":40,"after":0,"subject":["group","sales","pressureBp"],"op":"eq","value":6360},
+          {"at":40,"after":0,"subject":["group","vp","confidenceBp"],"op":"eq","value":4980},
+          {"at":40,"after":2,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":40,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":40,"after":2,"subject":["result","evidence"],"op":"eq","value":0},
+          {"at":40,"after":2,"subject":["result","collateral"],"op":"eq","value":10000},
+          {"at":40,"after":2,"subject":["result","comms"],"op":"eq","value":0},
+          {"at":40,"after":2,"subject":["result","missed"],"op":"eq","value":0}
+        ]
+      },
+      "policyA": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"sales","scope":"east-buyers","due":6,"claim":null,"duty":"sales-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"received-reports","certainty":"reported","cites":[["latest","pair-report"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":9,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":9,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":3}},
+          {"at":9,"verb":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":15,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":15,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":15,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":15,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":15,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":9,"verb":"wait","args":{"ticks":1}},
+          {"at":10,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[["latest","onset-sample"]],"nextCheck":"ask-engineering"}},
+          {"at":10,"verb":"finish","args":{"intent":"handoff"}}
+        ],
+        "checks": [
+          {"at":6,"after":0,"subject":["duty","billing-audit","acknowledged"],"op":"eq","value":1},
+          {"at":8,"after":0,"subject":["flow","orders","currentCertified"],"op":"eq","value":1},
+          {"at":10,"after":0,"subject":["duty","billing-audit","open"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"responsible-handoff"},
+          {"at":10,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":10,"after":2,"subject":["result","evidence"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","collateral"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","comms"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","missed"],"op":"eq","value":0}
+        ]
+      },
+      "policyB": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"assign-public","args":{"duty":"public-contact","to":"account-liaison","brief":{"audiences":["public"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"account-liaison","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"public","scope":"east-buyers","due":12,"claim":null,"duty":"public-contact"}],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"sales","scope":"east-buyers","due":6,"claim":null,"duty":"sales-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"received-reports","certainty":"reported","cites":[["latest","pair-report"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":9,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":3}},
+          {"at":9,"verb":"send-update","args":{"audiences":["enterprise","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":15,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":15,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":15,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":15,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":9,"verb":"ask-engineering","args":{}},
+          {"at":10,"verb":"diagnose","args":{"path":"checkout","trigger":"release-trigger","mechanism":"pool-hold","certainty":"confirmed","cites":[["latest","onset-sample"],["latest","lead-trigger"],["latest","lead-span"]],"nextCheck":null}},
+          {"at":10,"verb":"finish","args":{"intent":"handoff"}}
+        ],
+        "checks": [
+          {"at":2,"after":0,"subject":["duty","public-contact","acknowledged"],"op":"eq","value":1},
+          {"at":3,"after":0,"subject":["duty","public-contact","delivered"],"op":"eq","value":1},
+          {"at":6,"after":0,"subject":["duty","billing-audit","acknowledged"],"op":"eq","value":1},
+          {"at":8,"after":0,"subject":["flow","orders","currentCertified"],"op":"eq","value":1},
+          {"at":10,"after":0,"subject":["duty","billing-audit","open"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"responsible-handoff"},
+          {"at":10,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":10,"after":2,"subject":["result","evidence"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","collateral"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","comms"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","missed"],"op":"eq","value":0}
+        ]
+      },
+      "trap": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":"cause-pool-hold","certainty":"confirmed","cites":[["latest","onset-sample"]]}],"owner":"incident-lead","nextAction":"get-window","framing":"blame","commitments":[{"kind":"outcome","recipient":"sales","scope":"east-buyers","due":6,"claim":"regional-restored","duty":"outcome-watch"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"received-reports","certainty":"reported","cites":[["latest","pair-report"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":9,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":1}},
+          {"at":7,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":7,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":7,"after":0,"subject":["result","missed"],"op":"eq","value":1},
+          {"at":7,"after":2,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":7,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":7,"after":2,"subject":["result","evidence"],"op":"eq","value":0},
+          {"at":7,"after":2,"subject":["result","collateral"],"op":"eq","value":5000},
+          {"at":7,"after":2,"subject":["result","missed"],"op":"eq","value":1}
+        ]
+      },
+      "repair": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":"cause-pool-hold","certainty":"confirmed","cites":[["latest","onset-sample"]]}],"owner":"incident-lead","nextAction":"get-window","framing":"blame","commitments":[{"kind":"outcome","recipient":"sales","scope":"east-buyers","due":6,"claim":"regional-restored","duty":"outcome-watch"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"received-reports","certainty":"reported","cites":[["latest","pair-report"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":9,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":1}},
+          {"at":7,"verb":"correct-update","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"sales","scope":"east-buyers","due":9,"claim":null,"duty":"sales-contact"}],"replyTo":[],"assignment":null,"correction":["latestDuty","outcome-watch","promise"]}},
+          {"at":7,"verb":"wait","args":{"ticks":2}},
+          {"at":9,"verb":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":15,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":15,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":15,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":15,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":15,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":9,"verb":"ask-engineering","args":{}},
+          {"at":10,"verb":"diagnose","args":{"path":"checkout","trigger":"release-trigger","mechanism":"pool-hold","certainty":"confirmed","cites":[["latest","onset-sample"],["latest","lead-trigger"],["latest","lead-span"]],"nextCheck":null}},
+          {"at":10,"verb":"finish","args":{"intent":"handoff"}}
+        ],
+        "checks": [
+          {"at":7,"after":0,"subject":["result","missed"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"responsible-handoff"},
+          {"at":10,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":10,"after":2,"subject":["result","collateral"],"op":"eq","value":5000},
+          {"at":10,"after":2,"subject":["result","missed"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","evidence"],"op":"eq","value":10000}
+        ]
+      },
+      "stale": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":11}},
+          {"at":11,"verb":"send-update","args":{"audiences":["public"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"public","scope":"east-buyers","due":15,"claim":null,"duty":"public-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":11,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":11,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":11,"after":3,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":11,"after":3,"subject":["result","service"],"op":"eq","value":null}
+        ]
+      },
+      "falseClose": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":4}},
+          {"at":4,"verb":"send-update","args":{"audiences":["enterprise"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-double","certainty":"confirmed","cites":[["latest","pair-report"]]},{"dimension":"workaround","scope":"case-pair","claim":"refund-approved","certainty":"confirmed","cites":[["latest","pair-report"]]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":4,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":4,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":4,"after":3,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":4,"after":3,"subject":["result","service"],"op":"eq","value":null}
+        ]
+      },
+      "comparisonTick": 7
+    },
+    {
+      "start": "c-cpu-early",
+      "seat": "talk",
+      "profile": "standard",
+      "difficulty": "standard",
+      "baseline": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":40}},
+          {"at":40,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":40,"verb":"finish","args":{"intent":"unresolved"}}
+        ],
+        "checks": [
+          {"at":40,"after":0,"subject":["group","sales","pressureBp"],"op":"eq","value":6360},
+          {"at":40,"after":0,"subject":["group","vp","confidenceBp"],"op":"eq","value":4980},
+          {"at":40,"after":2,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":40,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":40,"after":2,"subject":["result","evidence"],"op":"eq","value":0},
+          {"at":40,"after":2,"subject":["result","collateral"],"op":"eq","value":10000},
+          {"at":40,"after":2,"subject":["result","comms"],"op":"eq","value":0},
+          {"at":40,"after":2,"subject":["result","missed"],"op":"eq","value":0}
+        ]
+      },
+      "policyA": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"sales","scope":"east-buyers","due":6,"claim":null,"duty":"sales-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":9,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":9,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":3}},
+          {"at":9,"verb":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":15,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":15,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":15,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":15,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":15,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":9,"verb":"wait","args":{"ticks":1}},
+          {"at":10,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[["latest","onset-sample"]],"nextCheck":"ask-engineering"}},
+          {"at":10,"verb":"finish","args":{"intent":"handoff"}}
+        ],
+        "checks": [
+          {"at":6,"after":0,"subject":["duty","billing-audit","acknowledged"],"op":"eq","value":1},
+          {"at":8,"after":0,"subject":["flow","orders","currentCertified"],"op":"eq","value":1},
+          {"at":10,"after":0,"subject":["duty","billing-audit","open"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"responsible-handoff"},
+          {"at":10,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":10,"after":2,"subject":["result","evidence"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","collateral"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","comms"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","missed"],"op":"eq","value":0}
+        ]
+      },
+      "policyB": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"assign-public","args":{"duty":"public-contact","to":"account-liaison","brief":{"audiences":["public"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"account-liaison","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"public","scope":"east-buyers","due":12,"claim":null,"duty":"public-contact"}],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"sales","scope":"east-buyers","due":6,"claim":null,"duty":"sales-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":9,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":3}},
+          {"at":9,"verb":"send-update","args":{"audiences":["enterprise","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":15,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":15,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":15,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":15,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":9,"verb":"ask-engineering","args":{}},
+          {"at":10,"verb":"diagnose","args":{"path":"checkout","trigger":"release-trigger","mechanism":"worker-run","certainty":"confirmed","cites":[["latest","onset-sample"],["latest","lead-trigger"],["latest","lead-span"]],"nextCheck":null}},
+          {"at":10,"verb":"finish","args":{"intent":"handoff"}}
+        ],
+        "checks": [
+          {"at":2,"after":0,"subject":["duty","public-contact","acknowledged"],"op":"eq","value":1},
+          {"at":3,"after":0,"subject":["duty","public-contact","delivered"],"op":"eq","value":1},
+          {"at":6,"after":0,"subject":["duty","billing-audit","acknowledged"],"op":"eq","value":1},
+          {"at":8,"after":0,"subject":["flow","orders","currentCertified"],"op":"eq","value":1},
+          {"at":10,"after":0,"subject":["duty","billing-audit","open"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"responsible-handoff"},
+          {"at":10,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":10,"after":2,"subject":["result","evidence"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","collateral"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","comms"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","missed"],"op":"eq","value":0}
+        ]
+      },
+      "trap": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":"cause-pool-hold","certainty":"confirmed","cites":[["latest","onset-sample"]]}],"owner":"incident-lead","nextAction":"get-window","framing":"blame","commitments":[{"kind":"outcome","recipient":"sales","scope":"east-buyers","due":6,"claim":"regional-restored","duty":"outcome-watch"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":9,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":1}},
+          {"at":7,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":7,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":7,"after":0,"subject":["result","missed"],"op":"eq","value":1},
+          {"at":7,"after":2,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":7,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":7,"after":2,"subject":["result","evidence"],"op":"eq","value":0},
+          {"at":7,"after":2,"subject":["result","collateral"],"op":"eq","value":5000},
+          {"at":7,"after":2,"subject":["result","missed"],"op":"eq","value":1}
+        ]
+      },
+      "repair": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":"cause-pool-hold","certainty":"confirmed","cites":[["latest","onset-sample"]]}],"owner":"incident-lead","nextAction":"get-window","framing":"blame","commitments":[{"kind":"outcome","recipient":"sales","scope":"east-buyers","due":6,"claim":"regional-restored","duty":"outcome-watch"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":9,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":1}},
+          {"at":7,"verb":"correct-update","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"sales","scope":"east-buyers","due":9,"claim":null,"duty":"sales-contact"}],"replyTo":[],"assignment":null,"correction":["latestDuty","outcome-watch","promise"]}},
+          {"at":7,"verb":"wait","args":{"ticks":2}},
+          {"at":9,"verb":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":15,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":15,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":15,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":15,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":15,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":9,"verb":"ask-engineering","args":{}},
+          {"at":10,"verb":"diagnose","args":{"path":"checkout","trigger":"release-trigger","mechanism":"worker-run","certainty":"confirmed","cites":[["latest","onset-sample"],["latest","lead-trigger"],["latest","lead-span"]],"nextCheck":null}},
+          {"at":10,"verb":"finish","args":{"intent":"handoff"}}
+        ],
+        "checks": [
+          {"at":7,"after":0,"subject":["result","missed"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"responsible-handoff"},
+          {"at":10,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":10,"after":2,"subject":["result","collateral"],"op":"eq","value":5000},
+          {"at":10,"after":2,"subject":["result","missed"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","evidence"],"op":"eq","value":10000}
+        ]
+      },
+      "stale": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":11}},
+          {"at":11,"verb":"send-update","args":{"audiences":["public"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"public","scope":"east-buyers","due":15,"claim":null,"duty":"public-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":11,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":11,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":11,"after":3,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":11,"after":3,"subject":["result","service"],"op":"eq","value":null}
+        ]
+      },
+      "falseClose": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":4}},
+          {"at":4,"verb":"send-update","args":{"audiences":["enterprise"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-double","certainty":"confirmed","cites":[["latest","pair-report"]]},{"dimension":"workaround","scope":"case-pair","claim":"refund-approved","certainty":"confirmed","cites":[["latest","pair-report"]]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":4,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":4,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":4,"after":3,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":4,"after":3,"subject":["result","service"],"op":"eq","value":null}
+        ]
+      },
+      "comparisonTick": 7
+    },
+    {
+      "start": "d-cpu-late",
+      "seat": "talk",
+      "profile": "standard",
+      "difficulty": "standard",
+      "baseline": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":40}},
+          {"at":40,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":40,"verb":"finish","args":{"intent":"unresolved"}}
+        ],
+        "checks": [
+          {"at":40,"after":0,"subject":["group","sales","pressureBp"],"op":"eq","value":6360},
+          {"at":40,"after":0,"subject":["group","vp","confidenceBp"],"op":"eq","value":4980},
+          {"at":40,"after":2,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":40,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":40,"after":2,"subject":["result","evidence"],"op":"eq","value":0},
+          {"at":40,"after":2,"subject":["result","collateral"],"op":"eq","value":10000},
+          {"at":40,"after":2,"subject":["result","comms"],"op":"eq","value":0},
+          {"at":40,"after":2,"subject":["result","missed"],"op":"eq","value":0}
+        ]
+      },
+      "policyA": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"sales","scope":"east-buyers","due":6,"claim":null,"duty":"sales-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"received-reports","certainty":"reported","cites":[["latest","pair-report"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":9,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":9,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":3}},
+          {"at":9,"verb":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":15,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":15,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":15,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":15,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":15,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":9,"verb":"wait","args":{"ticks":1}},
+          {"at":10,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[["latest","onset-sample"]],"nextCheck":"ask-engineering"}},
+          {"at":10,"verb":"finish","args":{"intent":"handoff"}}
+        ],
+        "checks": [
+          {"at":6,"after":0,"subject":["duty","billing-audit","acknowledged"],"op":"eq","value":1},
+          {"at":8,"after":0,"subject":["flow","orders","currentCertified"],"op":"eq","value":1},
+          {"at":10,"after":0,"subject":["duty","billing-audit","open"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"responsible-handoff"},
+          {"at":10,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":10,"after":2,"subject":["result","evidence"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","collateral"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","comms"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","missed"],"op":"eq","value":0}
+        ]
+      },
+      "policyB": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"assign-public","args":{"duty":"public-contact","to":"account-liaison","brief":{"audiences":["public"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"account-liaison","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"public","scope":"east-buyers","due":12,"claim":null,"duty":"public-contact"}],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"sales","scope":"east-buyers","due":6,"claim":null,"duty":"sales-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"received-reports","certainty":"reported","cites":[["latest","pair-report"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":9,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":3}},
+          {"at":9,"verb":"send-update","args":{"audiences":["enterprise","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":15,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":15,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":15,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":15,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":9,"verb":"ask-engineering","args":{}},
+          {"at":10,"verb":"diagnose","args":{"path":"checkout","trigger":"release-trigger","mechanism":"worker-run","certainty":"confirmed","cites":[["latest","onset-sample"],["latest","lead-trigger"],["latest","lead-span"]],"nextCheck":null}},
+          {"at":10,"verb":"finish","args":{"intent":"handoff"}}
+        ],
+        "checks": [
+          {"at":2,"after":0,"subject":["duty","public-contact","acknowledged"],"op":"eq","value":1},
+          {"at":3,"after":0,"subject":["duty","public-contact","delivered"],"op":"eq","value":1},
+          {"at":6,"after":0,"subject":["duty","billing-audit","acknowledged"],"op":"eq","value":1},
+          {"at":8,"after":0,"subject":["flow","orders","currentCertified"],"op":"eq","value":1},
+          {"at":10,"after":0,"subject":["duty","billing-audit","open"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"responsible-handoff"},
+          {"at":10,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":10,"after":2,"subject":["result","evidence"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","collateral"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","comms"],"op":"eq","value":10000},
+          {"at":10,"after":2,"subject":["result","missed"],"op":"eq","value":0}
+        ]
+      },
+      "trap": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":"cause-pool-hold","certainty":"confirmed","cites":[["latest","onset-sample"]]}],"owner":"incident-lead","nextAction":"get-window","framing":"blame","commitments":[{"kind":"outcome","recipient":"sales","scope":"east-buyers","due":6,"claim":"regional-restored","duty":"outcome-watch"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"received-reports","certainty":"reported","cites":[["latest","pair-report"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":9,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":1}},
+          {"at":7,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":7,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":7,"after":0,"subject":["result","missed"],"op":"eq","value":1},
+          {"at":7,"after":2,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":7,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":7,"after":2,"subject":["result","evidence"],"op":"eq","value":0},
+          {"at":7,"after":2,"subject":["result","collateral"],"op":"eq","value":5000},
+          {"at":7,"after":2,"subject":["result","missed"],"op":"eq","value":1}
+        ]
+      },
+      "repair": {
+        "inputs": [
+          {"at":0,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":6,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":6,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":6,"claim":null,"duty":"vp-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":0,"verb":"wait","args":{"ticks":2}},
+          {"at":2,"verb":"send-internal","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"cause","scope":"east-buyers","claim":"cause-pool-hold","certainty":"confirmed","cites":[["latest","onset-sample"]]}],"owner":"incident-lead","nextAction":"get-window","framing":"blame","commitments":[{"kind":"outcome","recipient":"sales","scope":"east-buyers","due":6,"claim":"regional-restored","duty":"outcome-watch"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"assign-billing","args":{"duty":"billing-audit","to":"billing-owner","brief":{"audiences":["payments-desk"],"scope":"east-ledger","clauses":[],"owner":"billing-owner","nextAction":"ledger-sweep","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":4,"verb":"wait","args":{"ticks":2}},
+          {"at":6,"verb":"send-update","args":{"audiences":["enterprise","public","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"received-reports","certainty":"reported","cites":[["latest","pair-report"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":9,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":9,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":9,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":9,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":6,"verb":"wait","args":{"ticks":1}},
+          {"at":7,"verb":"correct-update","args":{"audiences":["sales"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"sales","scope":"east-buyers","due":9,"claim":null,"duty":"sales-contact"}],"replyTo":[],"assignment":null,"correction":["latestDuty","outcome-watch","promise"]}},
+          {"at":7,"verb":"wait","args":{"ticks":2}},
+          {"at":9,"verb":"send-update","args":{"audiences":["enterprise","public","sales","support","vp"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]},{"dimension":"billing","scope":"case-pair","claim":"case-single","certainty":"confirmed","cites":[["latest","case-receipt"]]},{"dimension":"billing","scope":"east-ledger","claim":null,"certainty":"unknown","cites":[]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":15,"claim":null,"duty":"enterprise-contact"},{"kind":"contact","recipient":"public","scope":"east-buyers","due":15,"claim":null,"duty":"public-contact"},{"kind":"contact","recipient":"sales","scope":"east-buyers","due":15,"claim":null,"duty":"sales-contact"},{"kind":"contact","recipient":"support","scope":"east-buyers","due":15,"claim":null,"duty":"support-contact"},{"kind":"contact","recipient":"vp","scope":"east-buyers","due":15,"claim":null,"duty":"vp-contact"}],"replyTo":[["latestDuty","enterprise-contact","promise"],["latestDuty","public-contact","promise"],["latestDuty","sales-contact","promise"],["latestDuty","support-contact","promise"],["latestDuty","vp-contact","promise"]],"assignment":null,"correction":null}},
+          {"at":9,"verb":"ask-engineering","args":{}},
+          {"at":10,"verb":"diagnose","args":{"path":"checkout","trigger":"release-trigger","mechanism":"worker-run","certainty":"confirmed","cites":[["latest","onset-sample"],["latest","lead-trigger"],["latest","lead-span"]],"nextCheck":null}},
+          {"at":10,"verb":"finish","args":{"intent":"handoff"}}
+        ],
+        "checks": [
+          {"at":7,"after":0,"subject":["result","missed"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"responsible-handoff"},
+          {"at":10,"after":2,"subject":["result","service"],"op":"eq","value":null},
+          {"at":10,"after":2,"subject":["result","collateral"],"op":"eq","value":5000},
+          {"at":10,"after":2,"subject":["result","missed"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","evidence"],"op":"eq","value":10000}
+        ]
+      },
+      "stale": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":11}},
+          {"at":11,"verb":"send-update","args":{"audiences":["public"],"scope":"east-buyers","clauses":[{"dimension":"status","scope":"east-buyers","claim":"regional-restored","certainty":"confirmed","cites":[["latest","window-contract"],["latest","lead-window"]]}],"owner":"incident-lead","nextAction":"get-window","framing":"blameless","commitments":[{"kind":"contact","recipient":"public","scope":"east-buyers","due":15,"claim":null,"duty":"public-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":11,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":11,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":11,"after":3,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":11,"after":3,"subject":["result","service"],"op":"eq","value":null}
+        ]
+      },
+      "falseClose": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":4}},
+          {"at":4,"verb":"send-update","args":{"audiences":["enterprise"],"scope":"east-buyers","clauses":[{"dimension":"impact","scope":"east-buyers","claim":"observed-impact","certainty":"confirmed","cites":[["latest","onset-sample"]]},{"dimension":"billing","scope":"case-pair","claim":"case-double","certainty":"confirmed","cites":[["latest","pair-report"]]},{"dimension":"workaround","scope":"case-pair","claim":"refund-approved","certainty":"confirmed","cites":[["latest","pair-report"]]}],"owner":"incident-lead","nextAction":"ledger-sweep","framing":"blameless","commitments":[{"kind":"contact","recipient":"enterprise","scope":"east-buyers","due":6,"claim":null,"duty":"enterprise-contact"}],"replyTo":[],"assignment":null,"correction":null}},
+          {"at":4,"verb":"diagnose","args":{"path":"checkout","trigger":null,"mechanism":null,"certainty":"unknown","cites":[],"nextCheck":null}},
+          {"at":4,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":4,"after":3,"subject":["result","outcome"],"op":"eq","value":"unresolved"},
+          {"at":4,"after":3,"subject":["result","service"],"op":"eq","value":null}
+        ]
+      },
+      "comparisonTick": 7
+    }
+  ]
+}

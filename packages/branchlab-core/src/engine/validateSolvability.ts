@@ -27,6 +27,7 @@ import { advanceTick, applyInput } from "./transition.ts";
 export const GATE_VERSION = "1.0.0";
 
 export type TraceName = "baseline" | "policyA" | "policyB" | "trap" | "repair" | "stale" | "falseClose";
+export const TRACE_NAMES: readonly TraceName[] = ["baseline", "policyA", "policyB", "trap", "repair", "stale", "falseClose"];
 
 export interface Failure {
   readonly status: "fail";
@@ -51,14 +52,51 @@ export interface PassReceipt {
   readonly gateVersion: string;
   readonly contentHash: string;
   readonly commonHash: string;
+  /** Variation start ID this receipt binds (the tuple carries its seed). */
+  readonly startId: Id;
   readonly start: StartTuple;
   readonly usage: { readonly events: number; readonly fuel: number };
   readonly baseline: { readonly failedOrders: number; readonly outstanding: number; readonly missed: number; readonly certified: boolean };
-  readonly witnesses: readonly { readonly name: TraceName; readonly outcome: string; readonly replay: string; readonly signature: readonly string[] }[];
+  readonly witnesses: readonly {
+    readonly name: TraceName; readonly outcome: string; readonly replay: string; readonly signature: readonly string[];
+    readonly verifiedCause: boolean; readonly checks: number;
+  }[];
   readonly ablations: readonly { readonly policy: TraceName; readonly removed: readonly number[]; readonly lost: boolean; readonly horizon: number }[];
   readonly trap: { readonly comparisonTick: number; readonly worsening: string; readonly repairOutcome: string };
   readonly negativeControls: readonly { readonly name: string; readonly refused: boolean }[];
   readonly repeat: readonly { readonly name: TraceName; readonly digest: string; readonly equal: boolean }[];
+  /** In-file dated checks asserted at their exact boundaries on the first replay of all seven traces. */
+  readonly checks: number;
+}
+
+/** One witness trace replayed from zero with its in-file checks (the picker's "run a checked witness"). */
+export type WitnessReplay =
+  | {
+    readonly status: "pass"; readonly start: Id; readonly seat: Seat; readonly trace: TraceName; readonly checks: number;
+    readonly outcome: string; readonly ttrTicks: number | null; readonly verifiedCause: boolean; readonly endTick: number;
+    readonly axes: readonly { readonly axis: string; readonly score: number | null; readonly label: string }[];
+    readonly replay: string;
+  }
+  | { readonly status: "fail"; readonly start: Id; readonly seat: Seat; readonly trace: TraceName; readonly condition: string };
+
+export function replayWitness(c: CompiledScenario, startId: Id, trace: TraceName, limits: BudgetLimits = DEFAULT_LIMITS): WitnessReplay {
+  const seat = c.doc.seat;
+  const witness = c.doc.witnesses.find((w) => w.start === startId);
+  if (witness === undefined) return { status: "fail", start: startId, seat, trace, condition: "missing witness set" };
+  const start = makeStart(c, { startId, seat });
+  try {
+    const run = runTrace(c, start, trace, witness[trace], new Meter(limits).nextWitness(), { waitToH: trace === "baseline" });
+    const ttr = resultField(run.grade, "TTR");
+    return {
+      status: "pass", start: startId, seat, trace, checks: witness[trace].checks.length, outcome: run.grade.outcome,
+      ttrTicks: typeof ttr === "number" ? ttr : null, verifiedCause: run.grade.verifiedCause, endTick: run.state.tick,
+      axes: run.grade.axes.map((a) => ({ axis: a.axis, score: a.score, label: a.label })), replay: run.replay,
+    };
+  } catch (error) {
+    if (error instanceof StageFailure) return { status: "fail", start: startId, seat, trace, condition: error.condition };
+    if (error instanceof EngineFault) return { status: "fail", start: startId, seat, trace, condition: error.message };
+    throw error;
+  }
 }
 
 export type SolvabilityVerdict = PassReceipt | Failure | Inconclusive;
@@ -215,7 +253,9 @@ function changeClasses(c: CompiledScenario, run: TraceRun, seat: Seat, until: nu
           if (f[field] !== reg) continue;
           const fam = family(field);
           if (fam === null) continue;
-          add(`${f.id}|${fam}|${to > from ? "up" : "down"}|${f.population}`, input);
+          // The consumed bound actuator distinguishes worker count from per-worker rate
+          // (05 §3 CPU scale vs compatible build) inside one capacity family.
+          add(`${f.id}|${fam}|${field}|${to > from ? "up" : "down"}|${f.population}`, input);
         }
       }
       if (c.integrityRegs.has(reg)) add(`containment|${reg}|${to > from ? "up" : "down"}`, input);
@@ -408,8 +448,10 @@ export function validateSolvability(c: CompiledScenario, startId: Id, limits: Bu
       else if (trapAtCmp.missed > ctrlAtCmp.missed) worsening = `missed promises ${String(ctrlAtCmp.missed)}→${String(trapAtCmp.missed)}`;
     }
     if (worsening === "") throw new StageFailure("trap", `no signed worsening at comparison tick ${String(witness.comparisonTick)}`);
-    const trapPrefix = witness.trap.inputs.filter((inp) => inp.verb !== "finish");
-    const repairHead = witness.repair.inputs.slice(0, trapPrefix.length);
+    // The wrong prefix is every decision the trap accepted before the comparison tick; waits
+    // only carry time, so the repair may spend it differently (05 §3 repair diverges at 3).
+    const trapPrefix = witness.trap.inputs.filter((inp) => inp.at < witness.comparisonTick && inp.verb !== "wait" && inp.verb !== "finish");
+    const repairHead = witness.repair.inputs.filter((inp) => inp.verb !== "wait").slice(0, trapPrefix.length);
     if (JSON.stringify(trapPrefix) !== JSON.stringify(repairHead)) throw new StageFailure("repair", "repair does not start from the trap's wrong prefix");
     next();
     const repair = runTrace(c, start, "repair", witness.repair, meter);
@@ -455,17 +497,22 @@ export function validateSolvability(c: CompiledScenario, startId: Id, limits: Bu
       gateVersion: GATE_VERSION,
       contentHash: c.contentHash,
       commonHash: c.commonHash,
+      startId,
       start,
       usage: usage(),
       baseline: { failedOrders: baseline.grade.measures.failedOrders, outstanding: baseline.grade.measures.outstanding, missed: baseline.state.duties.reduce((s, d) => s + d.missedCycles, 0), certified: baseline.grade.physical.restoredNow },
       witnesses: (["policyA", "policyB", "trap", "repair"] as const).map((name) => {
         const r = runs.get(name);
-        return { name, outcome: r?.grade.outcome ?? "missing", replay: r?.replay ?? "", signature: r === undefined ? [] : signature(r) };
+        return {
+          name, outcome: r?.grade.outcome ?? "missing", replay: r?.replay ?? "", signature: r === undefined ? [] : signature(r),
+          verifiedCause: r?.grade.verifiedCause ?? false, checks: witness[name].checks.length,
+        };
       }),
       ablations,
       trap: { comparisonTick: witness.comparisonTick, worsening, repairOutcome: repair.grade.outcome },
       negativeControls,
       repeat,
+      checks: TRACE_NAMES.reduce((sum, name) => sum + witness[name].checks.length, 0),
     };
   } catch (error) {
     if (error instanceof StageFailure) return { status: "fail", path: error.path, start: startId, seat, condition: error.condition, event: error.event };

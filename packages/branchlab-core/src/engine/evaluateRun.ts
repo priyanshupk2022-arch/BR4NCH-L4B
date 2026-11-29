@@ -4,7 +4,7 @@
  */
 import type { Json } from "../contracts/canonical.ts";
 import { startSeat } from "../contracts/replay.ts";
-import type { Axis, Id, Objective, Outcome, Seat } from "../contracts/scenario.ts";
+import type { Axis, Duty, Id, Objective, Outcome, Seat } from "../contracts/scenario.ts";
 import { sat } from "./arith.ts";
 import { evalCond } from "./expr.ts";
 import { popcount, queuedOf } from "./flow.ts";
@@ -12,7 +12,7 @@ import { findRecord, isValidEvidence } from "./knowledge.ts";
 import { at, indexOf, lookup, playerRole } from "./model.ts";
 import type { CompiledScenario } from "./model.ts";
 import { EFFICIENCY_BASE_TICKS, TICK_MS } from "./rules.ts";
-import type { Key, RunState } from "./state.ts";
+import type { DutyState, Key, RunState } from "./state.ts";
 import { seatReads } from "./state.ts";
 
 export type Label = "met" | "partly-met" | "unmet" | "not-assessed";
@@ -186,6 +186,10 @@ export function evaluateRun(c: CompiledScenario, s: RunState): Grade {
     return { def: at(c.duties, i, "duty"), st: at(s.duties, i, "duty") };
   });
   const futureContact = (group: Id): boolean => s.promises.some((p) => p.state === "pending" && p.kind === "contact" && p.recipient === group && p.due > s.tick);
+  // 04 §6 handoff: an open item needs an acknowledged owner, its next check and a future date.
+  // A contact duty's date is a pending next-contact promise; other kinds use their own next due boundary.
+  const owned = (def: Duty, ds: DutyState): boolean => ds.open === 0
+    || (ds.acknowledged === 1 && (def.kind === "contact" ? futureContact(def.recipient) : ds.cycleDue !== null && ds.cycleDue > s.tick));
   const corrected = (group: Id): boolean => s.corrections.some((x) => x.credited.includes(group));
   // A missed required contact cycle needs an acknowledged, delivered correction to that audience (04 §6).
   const missesRepaired = dutyStates.every(({ def, st: ds }) => ds.missedCycles === 0 || corrected(def.recipient));
@@ -193,7 +197,7 @@ export function evaluateRun(c: CompiledScenario, s: RunState): Grade {
   let eligible: Outcome = "unresolved";
   if (seat === "ops") {
     if (proofVisible) eligible = "restored";
-    else if (evalCond(c, s, objective.contained) && dutyStates.every(({ def, st: ds }) => ds.open === 0 || (ds.acknowledged === 1 && futureContact(def.recipient)))) eligible = "contained";
+    else if (evalCond(c, s, objective.contained) && dutyStates.every(({ def, st: ds }) => owned(def, ds))) eligible = "contained";
   } else {
     const certificateRead = seatReads(s, seat).some((k) => {
       const rec = findRecord(s, k);
@@ -204,8 +208,8 @@ export function evaluateRun(c: CompiledScenario, s: RunState): Grade {
     if (certificateRead && restoredNow && allClosed && missesRepaired && evalCond(c, s, objective.close)) eligible = "verified-close";
     else {
       const supportedImpact = myDispatches.some((d) => d.delivered.length > 0 && d.judgment.clauses.some((cl) => (cl.dimension === "impact" || cl.dimension === "status") && cl.verdict === "supported"));
-      const reached = dutyStates.every(({ def }) => s.dispatches.some((d) => d.responsible === player && d.delivered.includes(def.recipient) && d.judgment.honest && d.judgment.useful));
-      const remainingOwned = dutyStates.every(({ def, st: ds }) => ds.open === 0 || (ds.acknowledged === 1 && futureContact(def.recipient)));
+      const reached = dutyStates.every(({ def }) => def.kind !== "contact" || s.dispatches.some((d) => d.responsible === player && d.delivered.includes(def.recipient) && d.judgment.honest && d.judgment.useful));
+      const remainingOwned = dutyStates.every(({ def, st: ds }) => owned(def, ds));
       if (supportedImpact && reached && remainingOwned && missesRepaired) eligible = "responsible-handoff";
     }
   }

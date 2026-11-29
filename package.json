@@ -17,7 +17,7 @@
     "dev": "vite",
     "typecheck": "tsc -p tsconfig.json && tsc -p packages/branchlab-core/tsconfig.json && tsc -p packages/branchlab-core/tsconfig.engine.json && tsc -p apps/opsarena/tsconfig.json && tsc -p apps/talktrack/tsconfig.json",
     "lint": "eslint .",
-    "test:unit": "vitest run tests/unit tests/engine",
+    "test:unit": "vitest run tests/unit tests/engine tests/content/discovery.test.ts tests/content/gate.test.ts",
     "build": "node tools/edition/build.mjs",
     "test:pages": "playwright test",
     "smoke:pages": "node tools/qa/smoke.mjs",
@@ -26,7 +26,12 @@
     "test:solvability": "vitest run tests/solvability && node tools/qa/solvability.mjs",
     "bench:fork": "node tools/qa/fork-bench.mjs",
     "demo:engine": "node tools/qa/engine-demo.mjs",
-    "gate:m2": "node tools/qa/gate.mjs m2"
+    "gate:m2": "node tools/qa/gate.mjs m2",
+    "validate:scenarios": "node tools/catalogue/validate.ts",
+    "test:flagships": "vitest run tests/content/flagships.test.ts",
+    "test:extension": "vitest run tests/content/extension.test.ts",
+    "demo:catalogue": "node tools/qa/catalogue.mjs",
+    "gate:m3": "node tools/qa/gate.mjs m3"
   },
   "dependencies": {
     "react": "19.2.0",

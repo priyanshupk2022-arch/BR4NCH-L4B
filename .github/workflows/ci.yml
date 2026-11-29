@@ -26,12 +26,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run gate:m2
+      - run: npm run gate:m3
         env:
           BRANCHLAB_BROWSERS: chromium
           BRANCHLAB_PARITY_BROWSERS: chromium,firefox,webkit
       - name: Engine demo (reference fixture, forks at 1:30, broken witness)
         run: npm run demo:engine
+      - name: Catalogue demo (both flagships, reference play A on every start)
+        run: npm run demo:catalogue
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: branchlab-edition

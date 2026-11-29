@@ -2,27 +2,34 @@ import "@branchlab/core/ui/tokens.css";
 import "@branchlab/core/ui/base.css";
 import { opsarenaSeat } from "@branchlab/opsarena";
 import { talktrackSeat } from "@branchlab/talktrack";
+import { loadCatalogue, seatCatalogue } from "@branchlab/core/catalogue";
 import { SeatFrame, Shell } from "@branchlab/core/ui";
 import type { SeatModule } from "@branchlab/core/ui";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { createRoot } from "react-dom/client";
+import scenarioModule from "virtual:branchlab-catalogue";
 import { parseHash, titleFor } from "./routes.ts";
 import type { Route } from "./routes.ts";
 
 const buildId = __BRANCHLAB_BUILD_ID__;
 const seats: readonly SeatModule[] = [opsarenaSeat, talktrackSeat];
+/** Discovered from scenarios/*.scenario.json at build time and re-checked here; no per-file code. */
+const catalogue = loadCatalogue(scenarioModule);
 
 function Landing({ headingRef }: { readonly headingRef: Ref<HTMLHeadingElement> }) {
   return (
-    <SeatFrame title="BranchLab" role="Scaffold build" headingRef={headingRef}>
+    <SeatFrame title="BranchLab" role="Edition 1 catalogue build" headingRef={headingRef}>
       <p>Choose a seat. Both run in this one page and in the downloadable offline file.</p>
       <ul className="bl-list">
-        {seats.map((seat) => (
-          <li key={seat.id}>
-            <a href={seat.route}>{seat.title}</a>
-          </li>
-        ))}
+        {seats.map((seat) => {
+          const count = catalogue.items.filter((item) => item.seat === seat.seat).length;
+          return (
+            <li key={seat.id}>
+              <a href={seat.route}>{seat.title}</a> · {count === 1 ? "1 admitted case" : `${String(count)} admitted cases`}
+            </li>
+          );
+        })}
         <li>
           <a href="#/import">Import</a>
         </li>
@@ -63,7 +70,7 @@ function renderRoute(route: Route, headingRef: Ref<HTMLHeadingElement>): ReactNo
     case "seat": {
       const seat = seats.find((candidate) => candidate.id === route.seat);
       if (seat === undefined) return <NotFound headingRef={headingRef} hash={`#/seat/${route.seat}`} />;
-      return <seat.Component headingRef={headingRef} buildId={buildId} />;
+      return <seat.Component headingRef={headingRef} buildId={buildId} catalogue={seatCatalogue(catalogue, seat.seat)} />;
     }
     case "import":
       return <ImportView headingRef={headingRef} />;

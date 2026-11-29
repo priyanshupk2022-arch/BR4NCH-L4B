@@ -1,0 +1,258 @@
+{
+  "formatVersion": 1,
+  "scenarioId": "partner-containment",
+  "scenarioVersion": "1",
+  "incidentId": "partner-credential-drill",
+  "seat": "ops",
+  "engineCompatibility": "1",
+  "generatorVersion": "1",
+  "rubricVersion": "1",
+  "author": "BranchLab contributors",
+  "license": "MIT",
+  "licenseNotice": "Copyright (c) 2026 BranchLab contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+  "fictionalSourceNote": "Original fictional contributor trial. The partner, key pk-7f3a, accounts, traces and prices are simulated.",
+  "objective": "Restore member checkout while containing partner key pk-7f3a. Keep ordinary orders flowing and leave the partner owner's work accounted for.",
+  "common": {
+    "tickMs": 30000,
+    "horizon": 16,
+    "roles": [
+      {"id":"partner-owner","seat":null,"can":["ack-replacement"],"approves":[]},
+      {"id":"responder","seat":"ops","can":["assign-replacement","cap-partner","inspect-credential","probe-pool","probe-region","rotate-credential","scale-up"],"approves":[]}
+    ],
+    "entities": [
+      {"id":"checkout","kind":"service","label":"Member checkout service","scope":"member-buyers"},
+      {"id":"member-pool","kind":"pool","label":"Member checkout connection allocation","scope":"member-buyers"},
+      {"id":"member-queue","kind":"queue","label":"Member checkout order queue","scope":"member-buyers"},
+      {"id":"partner-api","kind":"service","label":"Partner order API","scope":"partner-accounts"},
+      {"id":"partner-desk","kind":"group","label":"Partner integrations desk","scope":"partner-accounts"},
+      {"id":"partner-owner","kind":"role","label":"Partner integration owner","scope":"partner-accounts"},
+      {"id":"partner-pool","kind":"pool","label":"Partner API connection allocation","scope":"partner-accounts"},
+      {"id":"partner-queue","kind":"queue","label":"Partner API order queue","scope":"partner-accounts"},
+      {"id":"payments","kind":"service","label":"Payment authorization dependency","scope":"member-buyers"},
+      {"id":"recommendations","kind":"feature","label":"Checkout recommendations panel","scope":"member-buyers"},
+      {"id":"replacement","kind":"duty","label":"credential replacement","scope":"partner-accounts"},
+      {"id":"responder","kind":"role","label":"Checkout on-call responder","scope":"member-buyers"},
+      {"id":"session-trace","kind":"clue","label":"Session trace grouped by credential","scope":"member-buyers"}
+    ],
+    "edges": [
+      {"from":"checkout","to":"member-pool","kind":"depends"},
+      {"from":"checkout","to":"payments","kind":"depends"},
+      {"from":"partner-api","to":"partner-pool","kind":"depends"},
+      {"from":"partner-owner","to":"partner-desk","kind":"owns"},
+      {"from":"responder","to":"checkout","kind":"owns"},
+      {"from":"session-trace","to":"member-pool","kind":"evidences"}
+    ],
+    "registers": [
+      {"id":"base-ms","entity":"checkout","unit":"ms","min":0,"max":120000,"initial":100,"symbols":[],"visibility":"private"},
+      {"id":"bypass-hold-ms","entity":"member-pool","unit":"ms","min":1,"max":30000,"initial":2000,"symbols":[],"visibility":"ops"},
+      {"id":"connections","entity":"member-pool","unit":"connections","min":0,"max":256,"initial":12,"symbols":[],"visibility":"ops"},
+      {"id":"credential-state","entity":"partner-desk","unit":"enum","min":0,"max":1,"initial":0,"symbols":["leaked","replaced"],"visibility":"ops"},
+      {"id":"feature-cents","entity":"recommendations","unit":"cents","min":0,"max":1000000,"initial":50,"symbols":[],"visibility":"private"},
+      {"id":"feature-off","entity":"recommendations","unit":"bool","min":0,"max":1,"initial":0,"symbols":[],"visibility":"both"},
+      {"id":"fanout-div","entity":"payments","unit":"count","min":1,"max":1000,"initial":10,"symbols":[],"visibility":"private"},
+      {"id":"gain","entity":"checkout","unit":"bp","min":0,"max":40000,"initial":20000,"symbols":[],"visibility":"private"},
+      {"id":"gate","entity":"checkout","unit":"bp","min":0,"max":10000,"initial":10000,"symbols":[],"visibility":"ops"},
+      {"id":"herd","entity":"checkout","unit":"attempts","min":0,"max":10000,"initial":0,"symbols":[],"visibility":"private"},
+      {"id":"hold-ms","entity":"member-pool","unit":"ms","min":1,"max":30000,"initial":4000,"symbols":[],"visibility":"private"},
+      {"id":"impact-truth","entity":"checkout","unit":"enum","min":0,"max":1,"initial":1,"symbols":["healthy","impaired"],"visibility":"private"},
+      {"id":"leak-truth","entity":"partner-desk","unit":"enum","min":0,"max":1,"initial":0,"symbols":["partner-key-leak","none"],"visibility":"private"},
+      {"id":"mech-truth","entity":"member-pool","unit":"enum","min":0,"max":1,"initial":0,"symbols":["abuse-session-hold","cpu-saturation"],"visibility":"private"},
+      {"id":"offer-delta","entity":"checkout","unit":"orders","min":0,"max":2,"initial":0,"symbols":[],"visibility":"private"},
+      {"id":"offline","entity":"member-pool","unit":"bool","min":0,"max":1,"initial":0,"symbols":[],"visibility":"ops"},
+      {"id":"order-cents","entity":"checkout","unit":"cents","min":0,"max":1000000,"initial":1000,"symbols":[],"visibility":"private"},
+      {"id":"partner-bypass-hold-ms","entity":"partner-pool","unit":"ms","min":1,"max":30000,"initial":2000,"symbols":[],"visibility":"private"},
+      {"id":"partner-connections","entity":"partner-pool","unit":"connections","min":0,"max":256,"initial":4,"symbols":[],"visibility":"private"},
+      {"id":"partner-gate","entity":"partner-api","unit":"bp","min":0,"max":10000,"initial":10000,"symbols":[],"visibility":"ops"},
+      {"id":"partner-hold-ms","entity":"partner-pool","unit":"ms","min":1,"max":30000,"initial":1000,"symbols":[],"visibility":"private"},
+      {"id":"partner-queue-cap","entity":"partner-queue","unit":"orders","min":0,"max":10000,"initial":20,"symbols":[],"visibility":"private"},
+      {"id":"partner-slots","entity":"partner-api","unit":"slots","min":1,"max":10000,"initial":90,"symbols":[],"visibility":"private"},
+      {"id":"partner-workers","entity":"partner-api","unit":"workers","min":0,"max":64,"initial":1,"symbols":[],"visibility":"private"},
+      {"id":"q-gain","entity":"checkout","unit":"bp","min":0,"max":40000,"initial":5000,"symbols":[],"visibility":"private"},
+      {"id":"queue-cap","entity":"member-queue","unit":"orders","min":0,"max":10000,"initial":130,"symbols":[],"visibility":"ops"},
+      {"id":"replacement-assigned","entity":"partner-desk","unit":"bool","min":0,"max":1,"initial":0,"symbols":[],"visibility":"ops"},
+      {"id":"retry-cap","entity":"checkout","unit":"attempts","min":0,"max":10000,"initial":100,"symbols":[],"visibility":"ops"},
+      {"id":"setup-slots","entity":"member-pool","unit":"slots","min":0,"max":10000,"initial":25,"symbols":[],"visibility":"private"},
+      {"id":"sla-latency-ms","entity":"checkout","unit":"ms","min":1,"max":120000,"initial":2000,"symbols":[],"visibility":"private"},
+      {"id":"slots-per-worker","entity":"checkout","unit":"slots","min":1,"max":10000,"initial":90,"symbols":[],"visibility":"ops"},
+      {"id":"timeout-ms","entity":"checkout","unit":"ms","min":0,"max":120000,"initial":30000,"symbols":[],"visibility":"private"},
+      {"id":"warm-workers","entity":"checkout","unit":"workers","min":0,"max":64,"initial":4,"symbols":[],"visibility":"ops"},
+      {"id":"workers","entity":"checkout","unit":"workers","min":0,"max":64,"initial":4,"symbols":[],"visibility":"ops"}
+    ],
+    "populations": [
+      {"id":"member-buyers","unit":"persons","label":"Ordinary member buyers","size":1000,"members":[]},
+      {"id":"partner-accounts","unit":"accounts","label":"Accounts behind partner key pk-7f3a","size":12,"members":[]}
+    ],
+    "flows": [
+      {"id":"member-orders","service":"checkout","pool":"member-pool","queue":"member-queue","feature":"recommendations","dependency":"payments","population":"member-buyers","offers":[[0,100]],"offerDelta":"offer-delta","gate":"gate","workers":"workers","warmWorkers":"warm-workers","slotsPerWorker":"slots-per-worker","connections":"connections","holdMs":"hold-ms","bypassHoldMs":"bypass-hold-ms","setupSlots":"setup-slots","queueCap":"queue-cap","retryCap":"retry-cap","gain":"gain","qGain":"q-gain","herd":"herd","offline":"offline","featureOff":"feature-off","baseMs":"base-ms","timeoutMs":"timeout-ms","slaLatencyMs":"sla-latency-ms","fanoutDiv":"fanout-div","orderCents":"order-cents","featureCents":"feature-cents","priorOffers":100,"priorFailed":6,"priorBacklog":0},
+      {"id":"partner-orders","service":"partner-api","pool":"partner-pool","queue":"partner-queue","feature":"recommendations","dependency":"payments","population":"partner-accounts","offers":[[0,10]],"offerDelta":"offer-delta","gate":"partner-gate","workers":"partner-workers","warmWorkers":"warm-workers","slotsPerWorker":"partner-slots","connections":"partner-connections","holdMs":"partner-hold-ms","bypassHoldMs":"partner-bypass-hold-ms","setupSlots":"setup-slots","queueCap":"partner-queue-cap","retryCap":"retry-cap","gain":"gain","qGain":"q-gain","herd":"herd","offline":"offline","featureOff":"feature-off","baseMs":"base-ms","timeoutMs":"timeout-ms","slaLatencyMs":"sla-latency-ms","fanoutDiv":"fanout-div","orderCents":"order-cents","featureCents":"feature-cents","priorOffers":10,"priorFailed":0,"priorBacklog":0}
+    ],
+    "groups": [
+      {"id":"partner-desk","entity":"partner-desk","population":"partner-accounts","kind":"liaison","flows":["partner-orders"],"supportGroup":null,"teamGroup":null,"trustBp":6000,"confidenceBp":6000,"pressureBp":5000,"moraleBp":7000,"tickets":0}
+    ],
+    "facts": [
+      {"id":"credential-leak","scope":"partner-accounts","dimension":"cause","values":["partner-key-leak","none"],"truth":["reg","leak-truth"]},
+      {"id":"hold-mechanism","scope":"member-buyers","dimension":"cause","values":["abuse-session-hold","cpu-saturation"],"truth":["reg","mech-truth"]},
+      {"id":"member-impact","scope":"member-buyers","dimension":"impact","values":["healthy","impaired"],"truth":["reg","impact-truth"]},
+      {"id":"member-status","scope":"member-buyers","dimension":"status","values":["impaired","restored"],"truth":["flow","member-orders","currentCertified"]}
+    ],
+    "observations": [
+      {"fact":"credential-leak","valueMap":[[0,"partner-key-leak"],[1,"none"]],"quality":"verified","visible":["ops"],"probe":"inspect-credential","costTicks":1,"ttlTicks":16,"epochFlow":null,"autoRead":false,"id":"credential-owner","source":"partner-owner","scope":"partner-accounts","channel":["reg","leak-truth"],"acquire":"probe","label":"Owner confirms the sessions use partner key pk-7f3a, issued to one integration"},
+      {"fact":"member-impact","valueMap":[[0,"healthy"],[1,"impaired"]],"quality":"verified","visible":["ops"],"probe":null,"costTicks":0,"ttlTicks":16,"epochFlow":null,"autoRead":true,"id":"handover-symptom","source":"checkout","scope":"member-buyers","channel":["reg","impact-truth"],"acquire":"initial","label":"Handover: member checkout orders are failing"},
+      {"fact":"member-status","valueMap":[[0,"impaired"],[1,"restored"]],"quality":"verified","visible":["ops"],"probe":null,"costTicks":0,"ttlTicks":1,"epochFlow":"member-orders","autoRead":true,"id":"member-certificate","source":"checkout","scope":"member-buyers","channel":["flow","member-orders","currentCertified"],"acquire":"stream","label":"Member checkout recovery certificate"},
+      {"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"probe":null,"costTicks":0,"ttlTicks":2,"epochFlow":"member-orders","autoRead":true,"id":"member-failures","source":"checkout","scope":"member-buyers","channel":["flow","member-orders","failureBp"],"acquire":"stream","label":"Member checkout failed-order ratio"},
+      {"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"probe":null,"costTicks":0,"ttlTicks":2,"epochFlow":"partner-orders","autoRead":true,"id":"partner-refused","source":"partner-api","scope":"partner-accounts","channel":["flow","partner-orders","refused"],"acquire":"stream","label":"Partner orders refused at admission"},
+      {"fact":null,"valueMap":[],"quality":"verified","visible":["ops"],"probe":"probe-pool","costTicks":1,"ttlTicks":2,"epochFlow":"member-orders","autoRead":false,"id":"pool-reading","source":"member-pool","scope":"member-buyers","channel":["flow","member-orders","poolBp"],"acquire":"probe","label":"Member pool reservation reading"},
+      {"fact":"member-impact","valueMap":[[0,"healthy"],[1,"impaired"]],"quality":"verified","visible":["ops"],"probe":"probe-region","costTicks":1,"ttlTicks":16,"epochFlow":null,"autoRead":false,"id":"region-symptom","source":"checkout","scope":"member-buyers","channel":["reg","impact-truth"],"acquire":"probe","label":"Member checkout symptom by region"},
+      {"fact":"hold-mechanism","valueMap":[[0,"abuse-session-hold"],[1,"cpu-saturation"]],"quality":"verified","visible":["ops"],"probe":"inspect-credential","costTicks":1,"ttlTicks":16,"epochFlow":null,"autoRead":false,"id":"session-hold","source":"session-trace","scope":"member-buyers","channel":["reg","mech-truth"],"acquire":"probe","label":"Long-held pool sessions grouped by credential"}
+    ],
+    "claims": [
+      {"id":"member-impaired","dimension":"impact","scope":"member-buyers","fact":"member-impact","value":"impaired","proof":[[["handover-symptom","impaired"]],[["region-symptom","impaired"]]],"support":[["handover-symptom","impaired"],["region-symptom","impaired"]],"authority":null,"outcome":null,"estimateObs":null,"approvalObs":null},
+      {"id":"member-restored","dimension":"status","scope":"member-buyers","fact":"member-status","value":"restored","proof":[[["member-certificate","restored"]]],"support":[],"authority":null,"outcome":["eq",["flow","member-orders","currentCertified"],["lit","bool",1]],"estimateObs":null,"approvalObs":null}
+    ],
+    "diagnoses": [
+      {"id":"abuse-hold","path":"member-pool","trigger":"credential-leak","mechanism":"hold-mechanism","aliases":["leaked-key-sessions"],"impactProof":[[["handover-symptom","impaired"]],[["region-symptom","impaired"]]],"triggerProof":[[["credential-owner","partner-key-leak"]]],"mechanismProof":[[["session-hold","abuse-session-hold"]]],"alternatives":["cpu-saturation"],"nextChecks":[{"action":"inspect-credential","obs":"session-hold","predictions":[["hold-mechanism","abuse-session-hold"],["cpu-saturation","cpu-saturation"]]}]}
+    ],
+    "actions": [
+      {"scope":"partner-accounts","roles":["partner-owner"],"costTicks":0,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":[],"preset":null,"id":"ack-replacement","verb":"ack","label":"Accept the credential replacement","target":"replacement","command":[]},
+      {"scope":"partner-accounts","roles":["responder"],"costTicks":0,"effectiveDelay":0,"guard":["all",[["eq",["duty","replacement","open"],["lit","bool",1]],["eq",["reg","replacement-assigned"],["lit","bool",0]],["eq",["seen","ops","credential-owner"],["lit","bool",1]]]],"proofNeeded":["credential-owner"],"impactFlows":[],"effects":[["set","replacement-assigned",["lit","bool",1],0]],"obs":[],"preset":null,"id":"assign-replacement","verb":"assign","label":"Ask the partner owner to replace key pk-7f3a","target":"replacement","command":["request","replacement"]},
+      {"scope":"partner-accounts","roles":["responder"],"costTicks":0,"effectiveDelay":1,"guard":["eq",["reg","partner-gate"],["lit","bp",10000]],"proofNeeded":[],"impactFlows":["member-orders","partner-orders"],"effects":[["set","partner-gate",["lit","bp",0],0],["set","hold-ms",["lit","ms",2769],0],["set","hold-ms",["lit","ms",1440],1],["set","hold-ms",["lit","ms",1000],2]],"obs":[],"preset":null,"id":"cap-partner","verb":"change","label":"Refuse new orders from partner key pk-7f3a only","target":"partner-api","command":["cap","partner"]},
+      {"scope":"member-buyers","roles":["responder"],"costTicks":1,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":["credential-owner","session-hold"],"preset":null,"id":"inspect-credential","verb":"inspect","label":"Group long-held sessions by credential and ask its owner","target":"session-trace","command":["inspect","credential"]},
+      {"scope":"member-buyers","roles":["responder"],"costTicks":1,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":["pool-reading"],"preset":null,"id":"probe-pool","verb":"inspect","label":"Read member pool reservations","target":"member-pool","command":["probe","pool"]},
+      {"scope":"member-buyers","roles":["responder"],"costTicks":1,"effectiveDelay":0,"guard":true,"proofNeeded":[],"impactFlows":[],"effects":[],"obs":["region-symptom"],"preset":null,"id":"probe-region","verb":"inspect","label":"Read member checkout symptom","target":"checkout","command":["probe","region"]},
+      {"scope":"partner-accounts","roles":["responder"],"costTicks":0,"effectiveDelay":1,"guard":["all",[["eq",["duty","replacement","acknowledged"],["lit","bool",1]],["eq",["reg","credential-state"],["lit","enum",0]]]],"proofNeeded":[],"impactFlows":["member-orders"],"effects":[["set","credential-state",["lit","enum",1],0],["set","hold-ms",["lit","ms",2769],0],["set","hold-ms",["lit","ms",1440],1],["set","hold-ms",["lit","ms",1000],2]],"obs":[],"preset":null,"id":"rotate-credential","verb":"change","label":"Activate the owner's replacement key and revoke pk-7f3a","target":"partner-desk","command":["rotate","credential"]},
+      {"scope":"member-buyers","roles":["responder"],"costTicks":0,"effectiveDelay":1,"guard":["lt",["reg","workers"],["lit","workers",64]],"proofNeeded":[],"impactFlows":["member-orders"],"effects":[["set","workers",["min",["lit","workers",64],["add",["reg","workers"],["lit","workers",1]]],0]],"obs":[],"preset":null,"id":"scale-up","verb":"change","label":"Add one member checkout worker","target":"checkout","command":["scale","up"]}
+    ],
+    "rules": [],
+    "counterparts": [
+      {"id":"owner-accepts","role":"partner-owner","when":["all",[["eq",["reg","replacement-assigned"],["lit","bool",1]],["eq",["duty","replacement","acknowledged"],["lit","bool",0]]]],"action":"ack-replacement","args":{"kind":"assignment","duty":"replacement","assignment":["latestDuty","replacement","assignment"]},"maxFires":1,"minGap":1}
+    ],
+    "duties": [
+      {"id":"replacement","kind":"repair","scope":"partner-accounts","recipient":"partner-desk","owner":"partner-owner","openWhen":true,"closeWhen":["eq",["reg","credential-state"],["lit","enum",1]],"firstDue":16,"period":16,"nextCheck":"inspect-credential","requiresAck":true}
+    ],
+    "objectives": [
+      {"seat":"ops","flow":"member-orders","resource":"pool","failLimitBp":200,"useLimitBp":8000,"windowTicks":1,"holdWindows":2,"targetTicks":8,"integrity":["any",[["eq",["reg","credential-state"],["lit","enum",1]],["eq",["reg","partner-gate"],["lit","bp",0]]]],"contained":false,"close":true,"duties":[],"costs":[{"metric":"burnCents","population":"member-buyers","budget":50000}],"partialAxes":[]}
+    ],
+    "handover": [
+      {"seat":"ops","source":"checkout","obs":"handover-symptom"}
+    ]
+  },
+  "variation": {
+    "generator": "mulberry32-1",
+    "starts": [
+      {"id":"a-partner-key","seed":"0","family":"pool","billing":"none","overrides":[],"slots":[{"id":"a-culprit","target":"hold-ms","lo":4000,"hi":4000}],"resource":"pool","failLimitBp":200,"useLimitBp":8000,"windowTicks":1,"holdWindows":2,"targetTicks":8}
+    ],
+    "hooks": null
+  },
+  "witnesses": [
+    {
+      "start": "a-partner-key",
+      "seat": "ops",
+      "profile": "standard",
+      "difficulty": "standard",
+      "baseline": {
+        "inputs": [
+          {"at":0,"verb":"wait","args":{"ticks":16}}
+        ],
+        "checks": [
+          {"at":16,"after":0,"subject":["flow","member-orders","currentCertified"],"op":"eq","value":0},
+          {"at":16,"after":0,"subject":["reg","credential-state"],"op":"eq","value":0},
+          {"at":16,"after":0,"subject":["result","TTR"],"op":"eq","value":null}
+        ]
+      },
+      "policyA": {
+        "inputs": [
+          {"at":0,"verb":"probe-region","args":{}},
+          {"at":1,"verb":"inspect-credential","args":{}},
+          {"at":2,"verb":"assign-replacement","args":{"duty":"replacement","to":"partner-owner","brief":{"audiences":["partner-desk"],"scope":"partner-accounts","clauses":[],"owner":"partner-owner","nextAction":"rotate-credential","framing":"neutral","commitments":[],"replyTo":[],"assignment":null,"correction":null}}},
+          {"at":2,"verb":"wait","args":{"ticks":2}},
+          {"at":4,"verb":"rotate-credential","args":{}},
+          {"at":4,"verb":"wait","args":{"ticks":6}},
+          {"at":10,"verb":"diagnose","args":{"path":"member-pool","trigger":"credential-leak","mechanism":"leaked-key-sessions","certainty":"confirmed","cites":[["latest","region-symptom"],["latest","credential-owner"],["latest","session-hold"]],"nextCheck":null}},
+          {"at":10,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":4,"after":0,"subject":["duty","replacement","acknowledged"],"op":"eq","value":1},
+          {"at":8,"after":0,"subject":["flow","member-orders","currentCertified"],"op":"eq","value":0},
+          {"at":9,"after":0,"subject":["flow","member-orders","currentCertified"],"op":"eq","value":1},
+          {"at":10,"after":0,"subject":["reg","credential-state"],"op":"eq","value":1},
+          {"at":10,"after":0,"subject":["reg","partner-gate"],"op":"eq","value":10000},
+          {"at":10,"after":0,"subject":["flow","member-orders","currentCertified"],"op":"eq","value":1},
+          {"at":10,"after":2,"subject":["result","outcome"],"op":"eq","value":"restored"},
+          {"at":10,"after":2,"subject":["result","verifiedCause"],"op":"eq","value":1}
+        ]
+      },
+      "policyB": {
+        "inputs": [
+          {"at":0,"verb":"probe-region","args":{}},
+          {"at":1,"verb":"inspect-credential","args":{}},
+          {"at":2,"verb":"cap-partner","args":{}},
+          {"at":2,"verb":"wait","args":{"ticks":6}},
+          {"at":8,"verb":"diagnose","args":{"path":"member-pool","trigger":"credential-leak","mechanism":"leaked-key-sessions","certainty":"confirmed","cites":[["latest","region-symptom"],["latest","credential-owner"],["latest","session-hold"]],"nextCheck":null}},
+          {"at":8,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":6,"after":0,"subject":["flow","member-orders","currentCertified"],"op":"eq","value":0},
+          {"at":7,"after":0,"subject":["flow","member-orders","currentCertified"],"op":"eq","value":1},
+          {"at":8,"after":0,"subject":["reg","partner-gate"],"op":"eq","value":0},
+          {"at":8,"after":0,"subject":["reg","credential-state"],"op":"eq","value":0},
+          {"at":8,"after":0,"subject":["flow","partner-orders","refused"],"op":"ge","value":1},
+          {"at":8,"after":0,"subject":["flow","member-orders","served"],"op":"ge","value":1},
+          {"at":8,"after":0,"subject":["flow","member-orders","currentCertified"],"op":"eq","value":1},
+          {"at":8,"after":2,"subject":["result","outcome"],"op":"eq","value":"restored"}
+        ]
+      },
+      "trap": {
+        "inputs": [
+          {"at":0,"verb":"probe-region","args":{}},
+          {"at":1,"verb":"probe-pool","args":{}},
+          {"at":2,"verb":"scale-up","args":{}},
+          {"at":2,"verb":"wait","args":{"ticks":6}}
+        ],
+        "checks": [
+          {"at":8,"after":0,"subject":["flow","member-orders","currentCertified"],"op":"eq","value":0},
+          {"at":8,"after":0,"subject":["result","TTR"],"op":"eq","value":null}
+        ]
+      },
+      "repair": {
+        "inputs": [
+          {"at":0,"verb":"probe-region","args":{}},
+          {"at":1,"verb":"probe-pool","args":{}},
+          {"at":2,"verb":"scale-up","args":{}},
+          {"at":2,"verb":"wait","args":{"ticks":6}},
+          {"at":8,"verb":"inspect-credential","args":{}},
+          {"at":9,"verb":"cap-partner","args":{}},
+          {"at":9,"verb":"wait","args":{"ticks":6}},
+          {"at":15,"verb":"diagnose","args":{"path":"member-pool","trigger":"credential-leak","mechanism":"leaked-key-sessions","certainty":"confirmed","cites":[["latest","region-symptom"],["latest","credential-owner"],["latest","session-hold"]],"nextCheck":null}},
+          {"at":15,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":13,"after":0,"subject":["flow","member-orders","currentCertified"],"op":"eq","value":0},
+          {"at":14,"after":0,"subject":["flow","member-orders","currentCertified"],"op":"eq","value":1},
+          {"at":15,"after":0,"subject":["flow","member-orders","currentCertified"],"op":"eq","value":1},
+          {"at":15,"after":2,"subject":["result","outcome"],"op":"eq","value":"restored"}
+        ]
+      },
+      "stale": {
+        "inputs": [
+          {"at":0,"verb":"probe-region","args":{}},
+          {"at":1,"verb":"inspect-credential","args":{}},
+          {"at":2,"verb":"cap-partner","args":{}},
+          {"at":2,"verb":"wait","args":{"ticks":3}},
+          {"at":5,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":5,"after":1,"subject":["result","outcome"],"op":"eq","value":"unresolved"}
+        ]
+      },
+      "falseClose": {
+        "inputs": [
+          {"at":0,"verb":"finish","args":{"intent":"close"}}
+        ],
+        "checks": [
+          {"at":0,"after":1,"subject":["result","outcome"],"op":"eq","value":"unresolved"}
+        ]
+      },
+      "comparisonTick": 8
+    }
+  ]
+}
