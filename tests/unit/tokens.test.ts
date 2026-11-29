@@ -1,0 +1,167 @@
+/**
+ * 06b §2 tokens, the 172-alias projection-to-presentation registry and the contrast ledger,
+ * recomputed from the token file with unrounded ratios.
+ */
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { EASE, MOTION_MS } from "../../packages/branchlab-core/src/ui/motion.ts";
+import { FAMILIES, REGISTRY, STATE_ROLES, aliasProperty, aliasValue, stateEntry } from "../../packages/branchlab-core/src/ui/states.ts";
+import { GRAPHIC_INKS, PUBLISHED, SUBSTRATES, TEXT_INKS, contrast, hexToRgb } from "../support/contrast.ts";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const ui = join(root, "packages", "branchlab-core", "src", "ui");
+const tokensCss = readFileSync(join(ui, "tokens.css"), "utf8");
+const rootBlock = /:root\s*\{([^}]*)\}/.exec(tokensCss)?.[1] ?? "";
+const tokens = new Map([...rootBlock.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1] ?? "", (m[2] ?? "").trim()]));
+
+function resolve(name: string, depth = 0): string {
+  const value = tokens.get(name);
+  if (value === undefined) throw new RangeError(`token ${name} is not declared`);
+  const ref = /^var\((--[a-z0-9-]+)\)$/.exec(value);
+  if (ref?.[1] !== undefined && depth < 8) return resolve(ref[1], depth + 1);
+  return value;
+}
+
+const EXACT_06B: Readonly<Record<string, string>> = {
+  "--canvas": "#F4F2EB",
+  "--sheet": "#FFFDF7",
+  "--well": "#EAE7DD",
+  "--float": "#FFFFFF",
+  "--selection": "#E6EAF0",
+  "--arming-surface": "#F5E8D4",
+  "--ink": "#182823",
+  "--ink-secondary": "#32453F",
+  "--ink-caption": "#404C46",
+  "--spruce": "#20543E",
+  "--ochre": "#68420D",
+  "--oxide": "#812F2A",
+  "--blue": "#204A6B",
+  "--slate": "#414D53",
+  "--control-edge": "#68756C",
+  "--focus": "#154E79",
+  "--action-hover": "#243E35",
+  "--action-down": "#101D18",
+  "--target": "2.75rem",
+  "--focus-line": "3px",
+  "--time-gutter": "7ch",
+};
+
+describe("design tokens", () => {
+  it.each(Object.entries(EXACT_06B))("%s has the exact 06b value", (name, value) => {
+    expect(tokens.get(name)).toBe(value);
+  });
+
+  it("declares the sixteen state roles", () => {
+    expect(STATE_ROLES).toHaveLength(16);
+    for (const role of STATE_ROLES) expect(tokens.has(`--state-${role}`)).toBe(true);
+  });
+
+  it("keeps the motion runtime constants equal to the motion tokens", () => {
+    for (const [key, ms] of Object.entries(MOTION_MS)) expect(tokens.get(`--motion-${key}`)).toBe(`${String(ms)}ms`);
+    for (const [key, curve] of Object.entries(EASE)) expect(tokens.get(`--ease-${key}`)).toBe(curve);
+  });
+
+  it("has a forced-colours and a print rendering", () => {
+    expect(tokensCss).toMatch(/@media \(forced-colors: active\)/);
+    expect(tokensCss).toMatch(/@media print/);
+  });
+});
+
+describe("projection-to-presentation registry", () => {
+  it("lists exactly 172 aliases across nine families", () => {
+    expect(REGISTRY).toHaveLength(172);
+    expect(FAMILIES).toEqual(["shell", "time", "evidence", "people", "grade", "branch", "save", "practice", "maker"]);
+    const counts = Object.fromEntries(FAMILIES.map((f) => [f, REGISTRY.filter((e) => e.family === f).length]));
+    expect(counts).toEqual({ shell: 22, time: 20, evidence: 22, people: 18, grade: 14, branch: 20, save: 25, practice: 17, maker: 14 });
+    expect(new Set(REGISTRY.map(aliasProperty)).size).toBe(172);
+  });
+
+  it("declares every alias in tokens.css with the same role, and no others", () => {
+    for (const entry of REGISTRY) expect(tokens.get(aliasProperty(entry)), aliasProperty(entry)).toBe(aliasValue(entry.role));
+    const registryBlock = rootBlock.slice(rootBlock.indexOf("Projection-to-presentation registry"));
+    const declared = [...registryBlock.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1] ?? "");
+    expect(declared.sort()).toEqual(REGISTRY.map(aliasProperty).sort());
+  });
+
+  it("gives every alias a mark and a label, and resolves each to a real colour", () => {
+    for (const entry of REGISTRY) {
+      expect(entry.label.length).toBeGreaterThan(4);
+      expect(resolve(aliasProperty(entry))).toMatch(/^#[0-9A-F]{6}$/i);
+    }
+    expect(stateEntry("branch-predecision").role).toBe("fork-active");
+    expect(() => stateEntry("branch-not-a-state")).toThrow(RangeError);
+  });
+
+  it("uses one mark shape per role so no state relies on colour alone", () => {
+    const shapes = new Set(STATE_ROLES.map((role) => REGISTRY.find((e) => e.role === role)?.mark));
+    expect(shapes.size).toBe(16);
+  });
+});
+
+describe("contrast ledger (WCAG sRGB, unrounded)", () => {
+  const rgb = (name: string) => hexToRgb(resolve(name));
+
+  it("clears 7:1 for all 48 text-ink pairs and matches the published ratios", () => {
+    let pairs = 0;
+    for (const ink of TEXT_INKS) {
+      SUBSTRATES.forEach((surface, i) => {
+        const ratio = contrast(rgb(ink), rgb(surface));
+        expect(ratio, `${ink} on ${surface}`).toBeGreaterThanOrEqual(7);
+        expect(Math.abs(ratio - (PUBLISHED[ink]?.[i] ?? 0)), `${ink} on ${surface} = ${ratio.toFixed(4)}`).toBeLessThan(0.011);
+        pairs += 1;
+      });
+    }
+    expect(pairs).toBe(48);
+  });
+
+  it("clears 3:1 for the 12 control-edge and focus pairs", () => {
+    let pairs = 0;
+    for (const ink of GRAPHIC_INKS) {
+      SUBSTRATES.forEach((surface, i) => {
+        const ratio = contrast(rgb(ink), rgb(surface));
+        expect(ratio, `${ink} on ${surface}`).toBeGreaterThanOrEqual(3);
+        expect(Math.abs(ratio - (PUBLISHED[ink]?.[i] ?? 0)), `${ink} on ${surface} = ${ratio.toFixed(4)}`).toBeLessThan(0.011);
+        pairs += 1;
+      });
+    }
+    expect(pairs).toBe(12);
+  });
+
+  it("keeps the action label above 7:1 at rest, hover and pressed", () => {
+    const label = rgb("--action-ink");
+    expect(contrast(label, rgb("--action-fill"))).toBeCloseTo(15.11, 1);
+    expect(contrast(label, rgb("--action-hover"))).toBeCloseTo(11.37, 1);
+    expect(contrast(label, rgb("--action-down"))).toBeCloseTo(17.05, 1);
+    for (const fill of ["--action-fill", "--action-hover", "--action-down"]) expect(contrast(label, rgb(fill))).toBeGreaterThanOrEqual(7);
+  });
+});
+
+describe("no hardcoded colours outside tokens.css", () => {
+  const HEX = /#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?(?:[0-9a-fA-F]{2})?\b/;
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (/\.(css|tsx)$/.test(name) && name !== "tokens.css") files.push(full);
+    }
+  };
+  walk(ui);
+  walk(join(root, "apps"));
+  walk(join(root, "tools", "qa", "browser"));
+
+  it("finds the component and stylesheet sources", () => {
+    expect(files.length).toBeGreaterThan(10);
+  });
+
+  it.each(files.map((f) => [f.slice(root.length + 1), f]))("%s has no hex colour literal", (_label, file) => {
+    const text = readFileSync(file, "utf8").replace(/href="#[^"]*"/g, "").replace(/`#[^`]*`/g, "");
+    expect(text.match(HEX)?.[0] ?? null).toBeNull();
+  });
+
+  it("bans rgb()/hsl() literals in components and stylesheets", () => {
+    for (const file of files) expect(readFileSync(file, "utf8"), file).not.toMatch(/\b(?:rgb|rgba|hsl|hsla)\(/);
+  });
+});

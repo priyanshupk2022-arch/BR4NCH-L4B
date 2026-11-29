@@ -1,0 +1,19 @@
+/* QA shell fixture bar. Development and test only; tokens only, no new colours. */
+.qa-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--pad-phone);
+  color: var(--ink);
+  background: var(--well);
+  border-block-end: var(--hairline) solid var(--rule);
+  font-size: var(--type-label);
+  line-height: var(--leading-label);
+}
+.qa-bar p { margin: 0; max-inline-size: none; overflow-wrap: anywhere; }
+.qa-bar__controls { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: flex-end; }
+.qa-bar__select { min-inline-size: min(100%, 22rem); }
+.qa-bar__source { color: var(--ink-caption); }
+.qa-bar__message:empty { display: none; }
+@media (min-width: 64rem) { .qa-bar { padding-inline: var(--pad-laptop); } }
+@media (min-width: 80rem) { .qa-bar { padding-inline: var(--pad-wide); } }

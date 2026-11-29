@@ -8,3 +8,6 @@ export const talktrackSeat: SeatModule = {
   route: "#/seat/talktrack",
   Component: TalkTrackSeat,
 };
+
+export { TalkTrackScreen } from "./screens/TalkTrack.tsx";
+export type { TalkIntent, TalkTrackScreenProps } from "./screens/TalkTrack.tsx";

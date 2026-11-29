@@ -9,10 +9,15 @@
     "./content": "./src/content/index.ts",
     "./catalogue": "./src/browser/catalogue.ts",
     "./ui": "./src/ui/index.ts",
+    "./ui/screens": "./src/ui/screens/index.ts",
     "./ui/tokens.css": "./src/ui/tokens.css",
-    "./ui/base.css": "./src/ui/base.css"
+    "./ui/fonts.css": "./src/ui/fonts.css",
+    "./ui/base.css": "./src/ui/base.css",
+    "./ui/screens.css": "./src/ui/screens.css"
   },
   "dependencies": {
+    "d3-scale": "4.0.2",
+    "d3-shape": "3.2.0",
     "react": "19.2.0"
   }
 }

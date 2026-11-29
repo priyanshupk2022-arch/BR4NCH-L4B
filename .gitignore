@@ -3,12 +3,14 @@ node_modules/
 
 # Build output
 dist/
+dist-shell/
 
 # Environment and secrets
 .env
 .env.*
 
 # Test output
+visual-captures/
 coverage/
 .nyc_output/
 playwright-report/
