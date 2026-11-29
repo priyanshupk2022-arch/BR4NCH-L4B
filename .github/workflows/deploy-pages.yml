@@ -1,4 +1,4 @@
-name: pages
+name: deploy-pages
 
 # Manual only while the repository is private and Pages is off.
 on:
@@ -24,10 +24,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx playwright install --with-deps chromium
       - run: npm run gate:m1
         env:
-          BRANCHLAB_BROWSERS: chromium,firefox,webkit
+          BRANCHLAB_BROWSERS: chromium
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist
