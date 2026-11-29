@@ -1,13 +1,14 @@
 # Tasks · 01 BranchLab core engine (Wave 2 · Milestone 2)
 
 A box is checked only after the named evidence passed on this branch. Commands run from the repository root.
-Local evidence: `BRANCHLAB_BROWSERS=chromium npm run gate:m2` (exit 0) on Node 22.23.4, Linux x86_64. CI evidence is recorded in the PR.
+Local evidence: `BRANCHLAB_BROWSERS=chromium npm run gate:m2` (exit 0) on Node 22.23.4, Linux x86_64.
+CI evidence: GitHub Actions run 46252003082 (`gate:m2`, Node 24.11.1, ubuntu-24.04) passed: test:unit 93, test:determinism 48 plus worker parity in Chromium, Firefox and WebKit, test:solvability 20 plus the CLI controls, bench:fork hot p95 2.96 ms and worst 8.74 ms (n=198).
 
 ## A. Contracts and pure core
 - [x] A1 Strict UTF-8 JSON decoder, RFC 8785 JCS and pure SHA-256 (`contracts/canonical.ts`). _R4_ Evidence: `tests/parity/canonical.test.ts`.
 - [x] A2 Format-1 vocabulary types and strict decoders shared by the gate and the gateway (`contracts/scenario.ts`, `contracts/decode.ts`). _R11.1_ Evidence: `tests/engine/content.test.ts`.
 - [x] A3 Replay identity: start tuple, P0/P_i/S/G, boundary and replay digests (`contracts/replay.ts`). _R4.4_ Evidence: `tests/parity/replay.pbt.test.ts`.
-- [x] A4 Exact integer arithmetic with BigInt transients, typed null and faults (`engine/arith.ts`, `engine/fault.ts`). _R2_ Evidence: `tests/parity/arith-prng.test.ts`.
+- [x] A4 Exact integer arithmetic: exact double arithmetic up to 2^52 and BigInt transients beyond, with typed null and faults (`engine/arith.ts`, `engine/fault.ts`). _R2_ Evidence: `tests/parity/arith-prng.test.ts`, including a 2,000-case property test of both paths against a BigInt oracle.
 - [x] A5 Mulberry32 edition 1, range draws, mutation pre-draw (`engine/prng.ts`, `engine/initRun.ts`). _R3_ Evidence: seed-0 vector and BigInt oracle in `tests/parity/arith-prng.test.ts`.
 - [x] A6 Rules artifact and `rulesDigest` (`engine/rules.ts`). Evidence: `tests/parity/golden.test.ts`.
 
@@ -51,7 +52,7 @@ Local evidence: `BRANCHLAB_BROWSERS=chromium npm run gate:m2` (exit 0) on Node 2
 
 ## H. Cross-runtime parity and gates
 - [x] H1 Thin worker adapter (`src/browser/workers/engine.ts`) and Chromium dedicated-worker parity with Node, offline (`tests/parity-browser/worker.spec.ts`). _R12.1_
-- [ ] H2 Firefox and WebKit worker parity. CI installs all three browsers and sets `BRANCHLAB_PARITY_BROWSERS=chromium,firefox,webkit`. The sandbox lacks their system libraries, so this box is checked only from a green CI run.
+- [x] H2 Firefox and WebKit worker parity. CI installs all three browsers and sets `BRANCHLAB_PARITY_BROWSERS=chromium,firefox,webkit`. Evidence: CI run 46252003082 passed all three (Chromium 2.5 s, Firefox 4.2 s, WebKit 6.5 s). The first CI run had WebKit time out at 120 s. That was fixed by an exact Number fast path for integer division (BigInt only above 2^52) and a routed worker URL. Which of the two changes resolved it is unconfirmed.
 - [x] H3 Scripts `test:determinism`, `test:solvability`, `bench:fork`, `demo:engine` and cumulative `gate:m2`. Each exits nonzero on failure or empty selection. _R13.1_
 - [x] H4 CI runs `gate:m2` on pull requests (`.github/workflows/ci.yml`). _R13.2_
 
