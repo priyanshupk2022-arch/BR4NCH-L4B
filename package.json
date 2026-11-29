@@ -5,17 +5,28 @@
   "description": "BranchLab: two-seat incident rehearsal, one static hash-routed site and one offline HTML file.",
   "license": "MIT",
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
-  "engines": { "node": ">=22.12.0", "npm": ">=10" },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0",
+    "npm": ">=10"
+  },
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc -p tsconfig.json && tsc -p packages/branchlab-core/tsconfig.json && tsc -p packages/branchlab-core/tsconfig.engine.json && tsc -p apps/opsarena/tsconfig.json && tsc -p apps/talktrack/tsconfig.json",
     "lint": "eslint .",
-    "test:unit": "vitest run",
+    "test:unit": "vitest run tests/unit tests/engine",
     "build": "node tools/edition/build.mjs",
     "test:pages": "playwright test",
     "smoke:pages": "node tools/qa/smoke.mjs",
-    "gate:m1": "node tools/qa/gate.mjs m1"
+    "gate:m1": "node tools/qa/gate.mjs m1",
+    "test:determinism": "vitest run tests/parity && playwright test -c playwright.parity.config.ts",
+    "test:solvability": "vitest run tests/solvability && node tools/qa/solvability.mjs",
+    "bench:fork": "node tools/qa/fork-bench.mjs",
+    "demo:engine": "node tools/qa/engine-demo.mjs",
+    "gate:m2": "node tools/qa/gate.mjs m2"
   },
   "dependencies": {
     "react": "19.2.0",

@@ -3,8 +3,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const M1 = ["typecheck", "lint", "test:unit", "build", "test:pages"];
 const GATES = {
-  m1: ["typecheck", "lint", "test:unit", "build", "test:pages"],
+  m1: M1,
+  m2: [...M1, "test:determinism", "test:solvability", ["bench:fork", "--", "--surface=engine"]],
 };
 
 const name = process.argv[2];
@@ -15,11 +17,13 @@ if (steps === undefined) {
 }
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 for (const step of steps) {
-  console.log(`\n== gate ${name}: npm run ${step}`);
-  const result = spawnSync(npm, ["run", step], { cwd: root, stdio: "inherit" });
+  const [script, ...extra] = Array.isArray(step) ? step : [step];
+  const label = [script, ...extra].join(" ");
+  console.log(`\n== gate ${name}: npm run ${label}`);
+  const result = spawnSync(npm, ["run", script, ...extra], { cwd: root, stdio: "inherit" });
   if (result.status !== 0) {
-    console.error(`gate ${name} failed at "npm run ${step}" (exit ${String(result.status)}).`);
+    console.error(`gate ${name} failed at "npm run ${label}" (exit ${String(result.status)}).`);
     process.exit(result.status ?? 1);
   }
 }
-console.log(`\ngate ${name} passed: ${steps.join(", ")}.`);
+console.log(`\ngate ${name} passed: ${steps.map((s) => (Array.isArray(s) ? s.join(" ") : s)).join(", ")}.`);

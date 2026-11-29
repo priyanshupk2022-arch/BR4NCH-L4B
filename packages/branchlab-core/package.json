@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./engine": "./src/engine/index.ts",
+    "./content": "./src/content/index.ts",
     "./ui": "./src/ui/index.ts",
     "./ui/tokens.css": "./src/ui/tokens.css",
     "./ui/base.css": "./src/ui/base.css"

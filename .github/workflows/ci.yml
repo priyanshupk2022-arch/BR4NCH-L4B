@@ -15,7 +15,7 @@ concurrency:
 jobs:
   gate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,10 +25,11 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run gate:m1
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run gate:m2
         env:
           BRANCHLAB_BROWSERS: chromium
+          BRANCHLAB_PARITY_BROWSERS: chromium,firefox,webkit
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: branchlab-edition
