@@ -57,3 +57,7 @@ export type { Recipe } from "./motion.ts";
 export { FAMILIES, REGISTRY, ROLE_MARK, ROLE_WORD, STATE_ROLES, aliasProperty, aliasValue, stateEntry } from "./states.ts";
 export type { AliasRole, Family, MarkKind, RegistryEntry, StateKey, StateRole } from "./states.ts";
 export type * from "./view.ts";
+export { RunDesk } from "./RunDesk.tsx";
+export type { RunDeskHandlers, RunDeskProps } from "./RunDesk.tsx";
+export { ImportPanel } from "./ImportPanel.tsx";
+export type { ImportPanelProps } from "./ImportPanel.tsx";

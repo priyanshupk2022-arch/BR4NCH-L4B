@@ -18,22 +18,26 @@ function watch(page: Page) {
 }
 
 async function exerciseRoutes(page: Page, open: (hash: string) => Promise<void>) {
-  const cases: [string, string, string][] = [
-    ["#/", "BranchLab", "BranchLab"],
-    ["#/seat/opsarena", "OpsArena", "OpsArena"],
-    ["#/seat/talktrack", "TalkTrack", "TalkTrack"],
-    ["#/import", "Import", "Import"],
-    ["#/s/not-a-real-capsule", "Shared link unavailable", "Shared link unavailable"],
+  // M5: a seat route records a new root and is replaced by its local run pointer, which reload resumes.
+  const cases: [string, string, RegExp, RegExp | null][] = [
+    ["#/", "Shoppers can’t finish checkout.", /^BranchLab · BranchLab$/, null],
+    ["#/seat/opsarena", "OpsArena", /^OpsArena · Original · Playing · BranchLab$/, /#\/run\/[A-Za-z0-9-]+\/0$/],
+    ["#/seat/talktrack", "TalkTrack", /^TalkTrack · Original · Playing · BranchLab$/, /#\/run\/[A-Za-z0-9-]+\/0$/],
+    ["#/import", "Import", /^Import · BranchLab$/, null],
+    ["#/s/not-a-real-capsule", "Shared link unavailable", /^Shared link unavailable · BranchLab$/, null],
   ];
-  for (const [hash, heading, title] of cases) {
+  for (const [hash, heading, title, replaced] of cases) {
     await open(hash);
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.locator("main")).toHaveCount(1);
     await expect(page.locator("h1")).toHaveText(heading);
-    await expect(page).toHaveTitle(new RegExp(`^${title} · BranchLab$`));
+    await expect(page).toHaveTitle(title);
+    if (replaced !== null) await expect(page).toHaveURL(replaced);
     await expect(page.getByText(manifest.buildId).first()).toBeVisible();
+    if (replaced !== null) await expect(page.locator(".bl-hud__save")).toContainText("Saved on device");
     await page.reload();
     await expect(page.locator("h1")).toHaveText(heading);
+    await expect(page).toHaveTitle(title);
   }
 }
 
@@ -50,9 +54,11 @@ test("route changes move focus to the heading and unknown links reach local impo
   await page.goto(`${SITE}#/`);
   await page.getByRole("navigation").getByRole("link", { name: "TalkTrack" }).click();
   await expect(page.locator("h1")).toHaveText("TalkTrack");
+  await expect(page.locator(".bl-desk")).toBeVisible();
   await expect(page.locator("h1")).toBeFocused();
   await page.goto(`${SITE}#/s/zzz`);
-  await expect(page.getByRole("link", { name: "Return to the seats" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Import a replay or scenario file" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start OpsArena at 0:00" })).toBeVisible();
   expect(problems).toEqual([]);
 });
 

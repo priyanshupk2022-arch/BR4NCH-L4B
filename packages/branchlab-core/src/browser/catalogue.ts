@@ -10,7 +10,7 @@ import type { Id, Seat } from "../contracts/scenario.ts";
 import { compileCatalogue } from "../content/catalogue.ts";
 import type { CatalogueEntry, CatalogueProblem } from "../content/catalogue.ts";
 import { replayWitness } from "../engine/validateSolvability.ts";
-import type { TraceName, WitnessReplay } from "../engine/validateSolvability.ts";
+import type { PassReceipt, TraceName, WitnessReplay } from "../engine/validateSolvability.ts";
 
 export interface BuildStartReceipt {
   readonly id: Id;
@@ -40,6 +40,27 @@ export interface CatalogueModule {
 
 export interface CatalogueItem extends CatalogueEntry {
   readonly receipt: BuildReceipt;
+  /** Exact UTF-8 text of the admitted file, for scenario and pack export. */
+  readonly text: string;
+}
+
+/** Summarise one file's pass receipts. Review status comes from the release registry, never from admission. */
+export function receiptOf(contentHash: string, receipts: readonly PassReceipt[], review: BuildReceipt["review"]): BuildReceipt {
+  return {
+    contentHash,
+    gateVersion: receipts[0]?.gateVersion ?? "",
+    review,
+    starts: receipts.map((r) => ({
+      id: r.startId,
+      checks: r.checks,
+      events: r.usage.events,
+      fuel: r.usage.fuel,
+      witnesses: r.witnesses.map((w) => ({ name: w.name, outcome: w.outcome, verifiedCause: w.verifiedCause })),
+      ablations: r.ablations.map((a) => ({ policy: a.policy, lost: a.lost, horizon: a.horizon })),
+      worsening: r.trap.worsening,
+      negativeControls: r.negativeControls.map((n) => n.name),
+    })),
+  };
 }
 
 export interface Catalogue {
@@ -70,7 +91,7 @@ export function loadCatalogue(module: CatalogueModule): Catalogue {
       problems.push({ path: entry.path, stage: "solvability", where: "receipt", reason: "the build receipt does not cover every declared start", contentHash: entry.contentHash });
       continue;
     }
-    items.push({ ...entry, receipt: file.receipt });
+    items.push({ ...entry, receipt: file.receipt, text: file.text });
   }
   return { items, problems };
 }

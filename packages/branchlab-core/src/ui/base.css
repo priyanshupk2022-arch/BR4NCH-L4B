@@ -377,3 +377,17 @@ pre { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; animation-delay: 0ms !important; scroll-behavior: auto !important; }
 }
+
+/* M5 run desk, launcher run management and import surface (06b §4 durability, §5 grid). */
+.bl-desk { display: grid; gap: var(--sp-2); min-inline-size: 0; }
+.bl-deck { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-4); padding: 0; list-style: none; }
+.bl-deck li { min-inline-size: 0; }
+.bl-deck__action { inline-size: 100%; justify-content: space-between; gap: var(--sp-3); text-align: start; }
+.bl-deck__label { min-inline-size: 0; overflow-wrap: anywhere; }
+.bl-deck__cost { flex: none; white-space: nowrap; }
+.bl-desk__finish { display: grid; gap: var(--sp-3); justify-items: start; }
+.bl-desk__finish select, .bl-desk__switcher select, .bl-desk__branches select { max-inline-size: 100%; }
+.bl-notice { margin-block: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: var(--hairline) solid var(--control-edge); border-radius: var(--radius-field); background: var(--well); }
+.bl-managed { display: grid; gap: var(--sp-2); }
+.bl-import textarea { inline-size: 100%; }
+.bl-grow { flex: 1 1 18rem; min-inline-size: 0; }

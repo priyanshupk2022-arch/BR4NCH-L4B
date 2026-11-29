@@ -6,6 +6,8 @@ export const opsarenaSeat: SeatModule = {
   seat: "ops",
   title: "OpsArena",
   route: "#/seat/opsarena",
+  verb: "Restore checkout",
+  sentence: "You’re the on-call responder. Find what limits East checkout and show two clean windows.",
   Component: OpsArenaSeat,
 };
 

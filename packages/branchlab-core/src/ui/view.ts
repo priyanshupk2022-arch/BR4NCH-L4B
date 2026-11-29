@@ -566,6 +566,15 @@ export interface LauncherView {
   readonly cases: readonly EntryLinkView[];
   readonly history: { readonly state: "loading" | "empty" | "ready"; readonly rows: readonly EntryLinkView[] };
   readonly save: SaveView | null;
-  readonly offline: { readonly state: "ready" | "preparing"; readonly edition: string };
+  /**
+   * Offline edition status. `available`: the site can prepare a cached copy; `portable`: this is
+   * the downloaded single file; `unsupported`: no service worker here; `failed`: the last
+   * preparation did not verify, the previous ready edition (if any) stays active.
+   */
+  readonly offline: {
+    readonly state: "ready" | "preparing" | "available" | "failed" | "portable" | "unsupported";
+    readonly edition: string;
+    readonly detail?: string;
+  };
   readonly files: readonly EntryLinkView[];
 }

@@ -6,6 +6,8 @@ export const talktrackSeat: SeatModule = {
   seat: "talk",
   title: "TalkTrack",
   route: "#/seat/talktrack",
+  verb: "Update customers",
+  sentence: "You’re responsible for customer updates. Say what the evidence supports and keep each promise.",
   Component: TalkTrackSeat,
 };
 

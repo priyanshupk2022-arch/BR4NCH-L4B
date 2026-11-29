@@ -32,6 +32,8 @@ function short(hash: string): string {
 
 export interface ScenarioPickerProps {
   readonly catalogue: SeatCatalogue;
+  /** Called, and awaited, before a reference play is shown: it records known exposure. */
+  readonly onReveal?: (item: CatalogueItem, startId: string) => Promise<void>;
 }
 
 /**
@@ -39,13 +41,14 @@ export interface ScenarioPickerProps {
  * here with no per-file code. Running a witness replays the authored trace from zero through
  * the engine and asserts its in-file checks; nothing on this panel is precomputed.
  */
-export function ScenarioPicker({ catalogue }: ScenarioPickerProps) {
+export function ScenarioPicker({ catalogue, onReveal }: ScenarioPickerProps) {
   const ids = useId();
   const [path, setPath] = useState<string | null>(catalogue.items[0]?.path ?? null);
   const item: CatalogueItem | undefined = catalogue.items.find((x) => x.path === path) ?? catalogue.items[0];
   const [startId, setStartId] = useState<string>(item?.starts[0]?.id ?? "");
   const [trace, setTrace] = useState<TraceName>("policyA");
   const [result, setResult] = useState<WitnessReplay | null>(null);
+  const [revealError, setRevealError] = useState<string | null>(null);
   const start = item?.starts.find((s) => s.id === startId) ?? item?.starts[0];
   const startReceipt = item?.receipt.starts.find((s) => s.id === start?.id);
 
@@ -113,11 +116,26 @@ export function ScenarioPicker({ catalogue }: ScenarioPickerProps) {
                   ))}
                 </select>
               </label>
-              <button type="button" className="bl-button" onClick={() => setResult(catalogue.runWitness(item, start?.id ?? "", trace))}>
+              <button
+                type="button"
+                className="bl-button"
+                onClick={() => {
+                  const startId = start?.id ?? "";
+                  const reveal = onReveal === undefined ? Promise.resolve() : onReveal(item, startId);
+                  reveal.then(
+                    () => {
+                      setRevealError(null);
+                      setResult(catalogue.runWitness(item, startId, trace));
+                    },
+                    (error: unknown) => setRevealError(`Exposure could not be recorded, so the reference play stays hidden: ${error instanceof Error ? error.message : String(error)}`),
+                  );
+                }}
+              >
                 Run checked witness
               </button>
             </div>
           )}
+          {revealError === null ? null : <p className="bl-alert">{revealError}</p>}
           <div aria-live="polite">
             {result === null ? null : result.status === "fail" ? (
               <p className="bl-alert">
