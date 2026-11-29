@@ -1,0 +1,9 @@
+import type { SeatModule } from "@branchlab/core/ui";
+import { TalkTrackSeat } from "./TalkTrackSeat.tsx";
+
+export const talktrackSeat: SeatModule = {
+  id: "talktrack",
+  title: "TalkTrack",
+  route: "#/seat/talktrack",
+  Component: TalkTrackSeat,
+};
