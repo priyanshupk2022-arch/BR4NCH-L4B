@@ -36,9 +36,12 @@ function bytesOf(name: string): number[] {
 }
 
 test("engine worker digests equal Node digests for every witness trace and admission verdict", async ({ page }) => {
+  // Offline: the page and worker script are served by the route; every other request is refused.
   await page.route("**/*", (route) => {
     const url = route.request().url();
     if (url === "http://parity.invalid/") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>parity</title>" });
+    if (url === "http://parity.invalid/engine-worker.js") return route.fulfill({ status: 200, contentType: "text/javascript", body: bundle });
+    if (url.startsWith("blob:") || url.startsWith("data:")) return route.continue();
     return route.abort();
   });
   await page.goto("http://parity.invalid/");
@@ -50,20 +53,32 @@ test("engine worker digests equal Node digests for every witness trace and admis
   }
   requests.push({ id: (id += 1), op: "session", name: "pool-limited-ops", steps: [["probe-region", {}], ["probe-pool", {}], ["bypass", {}], ["wait", { ticks: 2 }], ["rollback", {}], ["wait", { ticks: 99 }], ["compare-revision", {}], ["rollback", {}], ["wait", { ticks: 4 }]] });
   const fixtureBytes = Object.fromEntries(FIXTURES.map((n) => [n, bytesOf(n)]));
-  const browserResults = await page.evaluate(async ({ code, reqs, files }) => {
-    const worker = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+  const browserResults = await page.evaluate(async ({ reqs, files }) => {
+    const worker = new Worker("/engine-worker.js");
     const results: unknown[] = [];
     for (const r of reqs) {
       const bytes = new Uint8Array(files[r.name] ?? []);
-      const response = await new Promise((resolve) => {
-        worker.onmessage = (event: MessageEvent) => resolve(event.data);
+      const response = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`worker gave no response to request ${String(r.id)} within 30 s`)), 30_000);
+        worker.onmessage = (event: MessageEvent) => {
+          clearTimeout(timer);
+          resolve(event.data);
+        };
+        worker.onerror = (event: ErrorEvent) => {
+          clearTimeout(timer);
+          reject(new Error(`worker error: ${event.message} at ${event.filename}:${String(event.lineno)}`));
+        };
+        worker.onmessageerror = () => {
+          clearTimeout(timer);
+          reject(new Error("worker message could not be deserialized"));
+        };
         worker.postMessage({ id: r.id, op: r.op, bytes, trace: r.trace, steps: r.steps });
       });
       results.push(response);
     }
     worker.terminate();
     return results;
-  }, { code: bundle, reqs: requests, files: fixtureBytes });
+  }, { reqs: requests, files: fixtureBytes });
   const nodeResults = requests.map((r) => handleRequest({ id: r.id, op: r.op, bytes: new Uint8Array(fixtureBytes[r.name] ?? []), ...(r.trace === undefined ? {} : { trace: r.trace }), ...(r.steps === undefined ? {} : { steps: r.steps as [string, never][] }) }));
   expect(browserResults).toHaveLength(nodeResults.length);
   for (let i = 0; i < nodeResults.length; i += 1) {

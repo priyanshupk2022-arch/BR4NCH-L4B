@@ -82,6 +82,29 @@ describe("exact integer arithmetic", () => {
     expect(() => floorDiv(1, -2)).toThrow(/zeroDivisor/);
   });
 
+  it("the exact Number fast path agrees with a BigInt floor oracle on generated operands (property)", () => {
+    const oracle = (a: bigint, b: bigint): bigint => {
+      const q = a / b;
+      return a % b !== 0n && a < 0n ? q - 1n : q;
+    };
+    const magnitudes = [10, 10000, 2 ** 26, 2 ** 40, 2 ** 52, 2 ** 53 - 1];
+    forAll((g) => {
+      const m = g.pick(magnitudes);
+      const a = (g.bool() ? -1 : 1) * Math.floor((g.next() / 2 ** 32) * m);
+      const b = Math.max(1, Math.floor((g.next() / 2 ** 32) * g.pick(magnitudes)));
+      const x = (g.bool() ? -1 : 1) * g.int(0, 2 ** 26);
+      return { a, b, x };
+    }, ({ a, b, x }) => {
+      expect(floorDiv(a, b)).toBe(Number(oracle(BigInt(a), BigInt(b))));
+      expect(ceilDiv(a, b)).toBe(Number(-oracle(-BigInt(a), BigInt(b))));
+      const product = BigInt(x) * BigInt(a % 2 ** 26);
+      expect(mulFloorDiv(x, a % 2 ** 26, b)).toBe(Number(oracle(product, BigInt(b))));
+    }, { runs: 2000 });
+    expect(floorDiv(-(2 ** 52), 3)).toBe(Number(oracle(-(2n ** 52n), 3n)));
+    expect(mulFloorDiv(2 ** 30, 2 ** 30, 2 ** 20 + 7)).toBe(Number(oracle(2n ** 60n, 2n ** 20n + 7n)));
+    expect(() => mulFloorDiv(2 ** 30, 2 ** 30, 7)).toThrow(/unsafeInteger/);
+  });
+
   it("ramps with signed floors: x + floorDiv((v−x)·j, n)", () => {
     expect([1, 2, 3].map((j) => 4000 + mulFloorDiv(1000 - 4000, j, 3))).toEqual([3000, 2000, 1000]);
     expect([1, 2, 3].map((j) => 10 + mulFloorDiv(-7, j, 3))).toEqual([7, 5, 3]);
