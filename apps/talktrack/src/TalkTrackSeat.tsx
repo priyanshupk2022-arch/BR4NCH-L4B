@@ -41,8 +41,9 @@ function Studio({ run, headingRef }: { readonly run: SeatRun; readonly headingRe
   const c = item.compiled;
   const feed = mirror.state;
   const view = useMemo(() => (feed === null ? null : talkView({ compiled: c, feed, header: desk.header })), [feed, c, desk.header]);
-  const verify = useMemo(() => (feed === null ? null : verificationView({ compiled: c, feed, header: desk.header })), [feed, c, desk.header]);
   const [mode, setMode] = useState<"studio" | "verify">("studio");
+  // S4 is built only while it is shown; studio updates pay nothing for it.
+  const verify = useMemo(() => (feed === null || mode !== "verify" ? null : verificationView({ compiled: c, feed, header: desk.header })), [feed, c, desk.header, mode]);
   const previous = useRef<TalkView | null>(null);
   const [status, setStatus] = useState("");
   const lastAnnounce = useRef(run.announce.id);
@@ -79,7 +80,7 @@ function Studio({ run, headingRef }: { readonly run: SeatRun; readonly headingRe
     setMode(next);
   }, []);
 
-  if (view === null || verify === null || feed === null) {
+  if (view === null || feed === null || (mode === "verify" && verify === null)) {
     return (
       <SeatFrame title="TalkTrack" role="Crisis communications and stakeholder studio" headingRef={headingRef}>
         <p>{mirror.status === "ended" ? mirror.ended ?? "This branch is not open in this tab." : "Loading studio · reading the seat projection"}</p>
@@ -132,10 +133,10 @@ function Studio({ run, headingRef }: { readonly run: SeatRun; readonly headingRe
   const onVerify = (intent: VerificationIntent) => {
     switch (intent.kind) {
       case "submit":
-        issue("diagnose", noteToDiagnose(verify, intent.note));
+        if (verify !== null) issue("diagnose", noteToDiagnose(verify, intent.note));
         return;
       case "get-observation": {
-        const action = verify.getObservation;
+        const action = verify?.getObservation ?? null;
         if (action !== null) issue(action.id, {});
         return;
       }
@@ -151,7 +152,7 @@ function Studio({ run, headingRef }: { readonly run: SeatRun; readonly headingRe
     }
   };
 
-  if (mode === "verify") {
+  if (mode === "verify" && verify !== null) {
     return <Verification view={verify} onIntent={onVerify} headingRef={headingRef} status={status} held={held} head={head} hud={hud} backLabel="Back to the studio" />;
   }
   return (
