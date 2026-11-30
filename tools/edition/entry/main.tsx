@@ -347,7 +347,7 @@ function SeatRun({ snapshot, current, headingRef }: { readonly snapshot: StoreSn
     return (
       <Suspense
         fallback={
-          <div className="bl-desk">
+          <div className="bl-loading" aria-busy="true">
             <RunHeader header={desk.header} onExport={() => void exportRun(desk.runId)} />
             <p>Preparing history · loading the debrief</p>
           </div>
@@ -399,7 +399,7 @@ function SeatRun({ snapshot, current, headingRef }: { readonly snapshot: StoreSn
   return (
     <Suspense
       fallback={
-        <div className="bl-desk">
+        <div className="bl-loading" aria-busy="true">
           <RunHeader header={desk.header} onExport={handlers.onExport} />
           <p>Loading {seat.title} · preparing the seat workspace</p>
         </div>

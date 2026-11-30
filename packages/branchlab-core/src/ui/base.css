@@ -379,7 +379,7 @@ pre { margin: 0; }
 }
 
 /* M5 run desk, launcher run management and import surface (06b §4 durability, §5 grid). */
-.bl-desk { display: grid; gap: var(--sp-2); min-inline-size: 0; }
+.bl-desk, .bl-loading { display: grid; gap: var(--sp-2); min-inline-size: 0; }
 .bl-deck { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-4); padding: 0; list-style: none; }
 .bl-deck li { min-inline-size: 0; }
 .bl-deck__action { inline-size: 100%; justify-content: space-between; gap: var(--sp-3); text-align: start; }
