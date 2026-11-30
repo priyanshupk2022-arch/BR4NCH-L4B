@@ -8,8 +8,9 @@ export const opsarenaSeat: SeatModule = {
   route: "#/seat/opsarena",
   verb: "Restore checkout",
   sentence: "You’re the on-call responder. Find what limits East checkout and show two clean windows.",
+  workspace: true,
   Component: OpsArenaSeat,
 };
 
 export { OpsArenaScreen } from "./screens/OpsArena.tsx";
-export type { OpsArenaScreenProps, OpsIntent } from "./screens/OpsArena.tsx";
+export type { FinishIntent, OpsArenaScreenProps, OpsIntent } from "./screens/OpsArena.tsx";

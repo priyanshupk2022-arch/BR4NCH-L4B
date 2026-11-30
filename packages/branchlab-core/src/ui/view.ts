@@ -107,6 +107,8 @@ export interface MeasureView {
   readonly domainMax: number;
   /** Paid refresh that would produce a current reading. */
   readonly refresh: { readonly command: string; readonly costTicks: Ticks } | null;
+  /** Declared limit of the recovery test on this measure, drawn as an annotated rule. */
+  readonly threshold?: { readonly value: number; readonly label: string };
 }
 
 export type MessageKind = "measured" | "report" | "receipt" | "briefing";
@@ -190,6 +192,8 @@ export interface TopologyNodeView {
   readonly state: Severity | "unknown";
   readonly reading: string | null;
   readonly sampleTick: Ticks | null;
+  /** Whether the reading is a dated sample or a seat-visible setting (no sample time). */
+  readonly basis?: "sample" | "setting";
 }
 
 export interface TopologyEdgeView {
@@ -213,6 +217,8 @@ export interface MitigationView {
   readonly existingWork: string | null;
   readonly sideEffect: string | null;
   readonly available: boolean;
+  /** `request` relays a reading to the other seat and confirms with Send; otherwise Apply. */
+  readonly verb?: "change" | "request";
   /** Missing prerequisite and the check that supplies it. */
   readonly missing: { readonly reason: string; readonly check: string } | null;
 }
@@ -264,6 +270,8 @@ export interface OpsView {
   readonly room: readonly MessageView[];
   readonly verdict: OpsVerdictView | null;
   readonly waits: readonly { readonly ticks: Ticks; readonly label: string }[];
+  /** Delivered records this seat has not read yet; reading one costs 0s. */
+  readonly unread?: readonly { readonly id: string; readonly label: string; readonly ref: readonly [number, number, number, number] }[];
 }
 
 /* ---------- S3 TalkTrack ---------- */

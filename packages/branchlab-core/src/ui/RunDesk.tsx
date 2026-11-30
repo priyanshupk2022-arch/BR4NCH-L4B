@@ -42,10 +42,6 @@ export function RunDesk({ view, handlers, library }: RunDeskProps) {
   const ids = useId();
   const [intent, setIntent] = useState<(typeof INTENTS)[number][0]>("close");
   const [arming, setArming] = useState<string | null>(null);
-  const [forkAt, setForkAt] = useState<number>(view.decisions[view.decisions.length - 1]?.index ?? 0);
-  const [caseHash, setCaseHash] = useState(view.currentCase);
-  const chosen = view.cases.find((c) => c.contentHash === caseHash) ?? view.cases[0];
-  const [startId, setStartId] = useState(chosen?.starts[0]?.id ?? "");
   const head = view.headDigest;
   const armedKey = `${head}:${intent}`;
   const armed = arming === armedKey;
@@ -53,59 +49,7 @@ export function RunDesk({ view, handlers, library }: RunDeskProps) {
   return (
     <div className="bl-desk" data-head={head} data-index={view.index}>
       <RunHeader header={view.header} onExport={handlers.onExport} />
-      {view.notice === null ? null : (
-        <section className="bl-notice" aria-labelledby={`${ids}-notice`} data-kind={view.notice.kind}>
-          <h2 id={`${ids}-notice`} className="bl-visually-hidden">
-            Save status
-          </h2>
-          {view.notice.kind === "session-only" ? (
-            <p>
-              <StateLabel state="save-session-only" word="Session only · export before closing">
-                {view.notice.text} The whole tree stays playable in this tab. Unsent free-text drafts are not part of a replay.
-              </StateLabel>
-            </p>
-          ) : view.notice.kind === "conflict" ? (
-            <p>
-              <StateLabel state="save-accepted-in-memory" word="Not saved">
-                {view.notice.text}
-              </StateLabel>
-            </p>
-          ) : view.notice.kind === "last-intact" ? (
-            <p>
-              <StateLabel state="save-last-intact" word="Last intact save">
-                {view.notice.text}
-              </StateLabel>
-            </p>
-          ) : (
-            <p>
-              <StateLabel state="save-space-warning" word="Storage almost full · export before deleting">
-                {view.notice.text}
-              </StateLabel>
-            </p>
-          )}
-          <div className="bl-row">
-            <button type="button" className="bl-button" onClick={handlers.onExport}>
-              Export replay
-            </button>
-            {view.notice.kind === "session-only" ? (
-              <button type="button" className="bl-button bl-button--quiet" onClick={handlers.onRetry}>
-                Retry saving
-              </button>
-            ) : null}
-            {view.notice.kind === "conflict" ? (
-              <>
-                <button type="button" className="bl-button bl-button--quiet" onClick={handlers.onReloadSaved}>
-                  Reload saved branch
-                </button>
-                <button type="button" className="bl-button bl-button--quiet" onClick={handlers.onKeepMine}>
-                  Keep mine as a new branch
-                </button>
-              </>
-            ) : null}
-          </div>
-        </section>
-      )}
-
+      <RunNotice view={view} handlers={handlers} />
       {view.requested !== null && view.requested !== view.index ? (
         <p className="bl-meta">
           This link names decision {view.requested}; the branch head is decision {view.index}. Use “Branch from an earlier decision” to play from another point.
@@ -250,7 +194,87 @@ export function RunDesk({ view, handlers, library }: RunDeskProps) {
         )}
       </section>
 
-      <section className="bl-desk__branches" aria-labelledby={`${ids}-branches`} id="timeline">
+      <BranchesPanel view={view} handlers={handlers} />
+      <CasePanel view={view} handlers={handlers} />
+      {library}
+    </div>
+  );
+}
+
+export interface PanelProps {
+  readonly view: RunDeskView;
+  readonly handlers: RunDeskHandlers;
+}
+
+/** Persistent durability notice beside its own actions (06a §6 IndexedDB row). */
+export function RunNotice({ view, handlers }: PanelProps) {
+  const ids = useId();
+  return (
+    <>
+      {view.notice === null ? null : (
+        <section className="bl-notice" aria-labelledby={`${ids}-notice`} data-kind={view.notice.kind}>
+          <h2 id={`${ids}-notice`} className="bl-visually-hidden">
+            Save status
+          </h2>
+          {view.notice.kind === "session-only" ? (
+            <p>
+              <StateLabel state="save-session-only" word="Session only · export before closing">
+                {view.notice.text} The whole tree stays playable in this tab. Unsent free-text drafts are not part of a replay.
+              </StateLabel>
+            </p>
+          ) : view.notice.kind === "conflict" ? (
+            <p>
+              <StateLabel state="save-accepted-in-memory" word="Not saved">
+                {view.notice.text}
+              </StateLabel>
+            </p>
+          ) : view.notice.kind === "last-intact" ? (
+            <p>
+              <StateLabel state="save-last-intact" word="Last intact save">
+                {view.notice.text}
+              </StateLabel>
+            </p>
+          ) : (
+            <p>
+              <StateLabel state="save-space-warning" word="Storage almost full · export before deleting">
+                {view.notice.text}
+              </StateLabel>
+            </p>
+          )}
+          <div className="bl-row">
+            <button type="button" className="bl-button" onClick={handlers.onExport}>
+              Export replay
+            </button>
+            {view.notice.kind === "session-only" ? (
+              <button type="button" className="bl-button bl-button--quiet" onClick={handlers.onRetry}>
+                Retry saving
+              </button>
+            ) : null}
+            {view.notice.kind === "conflict" ? (
+              <>
+                <button type="button" className="bl-button bl-button--quiet" onClick={handlers.onReloadSaved}>
+                  Reload saved branch
+                </button>
+                <button type="button" className="bl-button bl-button--quiet" onClick={handlers.onKeepMine}>
+                  Keep mine as a new branch
+                </button>
+              </>
+            ) : null}
+          </div>
+        </section>
+      )}
+
+    </>
+  );
+}
+
+/** Branches of this run, Export replay and a fork from an earlier decision (04 §8 prefix n−1). */
+export function BranchesPanel({ view, handlers, sectionId = "timeline" }: PanelProps & { readonly sectionId?: string | null }) {
+  const ids = useId();
+  const head = view.headDigest;
+  const [forkAt, setForkAt] = useState<number>(view.decisions[view.decisions.length - 1]?.index ?? 0);
+  return (
+      <section className="bl-desk__branches" aria-labelledby={`${ids}-branches`} id={sectionId ?? undefined}>
         <h2 id={`${ids}-branches`} className="bl-section">
           Branches of this run
         </h2>
@@ -294,6 +318,16 @@ export function RunDesk({ view, handlers, library }: RunDeskProps) {
         )}
       </section>
 
+  );
+}
+
+/** Case and variation switcher plus scenario and pack export. */
+export function CasePanel({ view, handlers }: PanelProps) {
+  const ids = useId();
+  const [caseHash, setCaseHash] = useState(view.currentCase);
+  const chosen = view.cases.find((c) => c.contentHash === caseHash) ?? view.cases[0];
+  const [startId, setStartId] = useState(chosen?.starts[0]?.id ?? "");
+  return (
       <section className="bl-desk__switcher" aria-labelledby={`${ids}-cases`}>
         <h2 id={`${ids}-cases`} className="bl-section">
           Case and variation
@@ -343,7 +377,5 @@ export function RunDesk({ view, handlers, library }: RunDeskProps) {
           </p>
         )}
       </section>
-      {library}
-    </div>
   );
 }

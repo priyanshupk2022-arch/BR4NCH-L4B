@@ -2,7 +2,9 @@ export { Shell } from "./Shell.tsx";
 export type { ShellProps } from "./Shell.tsx";
 export { SeatFrame } from "./SeatFrame.tsx";
 export type { SeatFrameProps } from "./SeatFrame.tsx";
-export type { SeatModule, SeatProps } from "./seat.ts";
+export type { SeatModule, SeatProps, SeatRun } from "./seat.ts";
+export { IncidentHUD } from "./IncidentHUD.tsx";
+export type { IncidentHUDProps } from "./IncidentHUD.tsx";
 export { ScenarioPicker } from "./ScenarioPicker.tsx";
 export type { ScenarioPickerProps } from "./ScenarioPicker.tsx";
 export { FontCredits, FONT_CREDITS } from "./credits.tsx";
@@ -26,13 +28,14 @@ export {
   StatusRegion,
   Toolbar,
   Tree,
+  TrendPlot,
   Value,
   formatValue,
   thin,
   useHeadingFocus,
   useWidth,
 } from "./primitives.tsx";
-export type { ArmedPreviewProps, CommitButtonProps, MarkProps, StateLabelProps, ToolbarItem, ToolbarProps, TreeItem, TreeProps } from "./primitives.tsx";
+export type { ArmedPreviewProps, CommitButtonProps, MarkProps, StateLabelProps, ToolbarItem, ToolbarProps, TreeItem, TreeProps, TrendPlotProps } from "./primitives.tsx";
 export { MINUS, UNKNOWN_TEXT, clock, costText, count, money, percent, signed, signedClock, signedMoney, signedPoints } from "./format.ts";
 export {
   CARD_ACCENT,
@@ -57,7 +60,7 @@ export type { Recipe } from "./motion.ts";
 export { FAMILIES, REGISTRY, ROLE_MARK, ROLE_WORD, STATE_ROLES, aliasProperty, aliasValue, stateEntry } from "./states.ts";
 export type { AliasRole, Family, MarkKind, RegistryEntry, StateKey, StateRole } from "./states.ts";
 export type * from "./view.ts";
-export { RunDesk } from "./RunDesk.tsx";
+export { BranchesPanel, CasePanel, RunDesk, RunNotice } from "./RunDesk.tsx";
 export type { RunDeskHandlers, RunDeskProps } from "./RunDesk.tsx";
 export { ImportPanel } from "./ImportPanel.tsx";
 export type { ImportPanelProps } from "./ImportPanel.tsx";

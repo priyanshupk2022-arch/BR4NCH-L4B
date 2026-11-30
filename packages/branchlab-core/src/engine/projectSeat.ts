@@ -17,7 +17,7 @@ export function projectSeat(c: CompiledScenario, s: RunState, seat: Seat = start
   const role = playerRole(c, seat);
   const read = seatReads(s, seat).map((k) => findRecord(s, k)).filter((r) => r !== undefined).map((rec) => ({
     key: rec.key, obs: rec.obs, label: lookup(c.observations, rec.obs, "observation").label, value: rec.value, symbol: rec.symbol,
-    sampleTick: rec.sampleTick, expiryTick: rec.expiryTick, fresh: isFresh(rec, s.tick), quality: rec.quality,
+    sampleTick: rec.sampleTick, expiryTick: rec.expiryTick, fresh: isFresh(rec, s.tick), quality: rec.quality, rows: rec.rows,
   }));
   const unread = s.observations.filter((rec) => rec.seats.includes(seat) && !hasRead(s, seat, rec.key)).map((rec) => ({
     key: rec.key, obs: rec.obs, label: lookup(c.observations, rec.obs, "observation").label,
@@ -53,6 +53,6 @@ export function projectSeat(c: CompiledScenario, s: RunState, seat: Seat = start
   return {
     seat, role: role.id, tick: s.tick, horizon: c.horizon, tickMs: TICK_MS, cursor: [s.acceptedIndex, s.elapsed],
     busy: s.active === null ? null : { verb: s.active.verb, remaining: s.active.cost - s.elapsed }, terminal: s.terminal !== null,
-    outcome: grade?.outcome ?? "in-progress", registers, read, unread, actions, groups, duties, promises, labels,
+    outcome: grade?.outcome ?? "in-progress", ttrTicks: grade !== null && s.terminal !== null ? grade.measures.ttrTicks : null, registers, read, unread, actions, groups, duties, promises, labels,
   };
 }

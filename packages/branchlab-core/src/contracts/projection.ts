@@ -15,6 +15,8 @@ export interface ProjectedObservation {
   readonly expiryTick: number;
   readonly fresh: boolean;
   readonly quality: Quality;
+  /** Interval rows a certificate reading covers, [fromTick, toTick], or null for a point reading. */
+  readonly rows: readonly [number, number] | null;
 }
 
 export interface ProjectedAction {
@@ -62,6 +64,8 @@ export interface SeatProjection {
   readonly busy: { readonly verb: string; readonly remaining: number } | null;
   readonly terminal: boolean;
   readonly outcome: Outcome;
+  /** Time to restore of the seat's own finished run, null while playing or when not restored. */
+  readonly ttrTicks: number | null;
   readonly registers: readonly (readonly [Id, number])[];
   readonly read: readonly ProjectedObservation[];
   readonly unread: readonly { readonly key: EventKey; readonly obs: Id; readonly label: string }[];

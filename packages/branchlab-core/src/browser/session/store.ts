@@ -45,6 +45,8 @@ import { loadCatalogue, receiptOf } from "../catalogue.ts";
 import type { BuildReceipt, Catalogue, CatalogueItem } from "../catalogue.ts";
 import { chooseDaily, dailyItem, findDailyPair } from "./daily.ts";
 import type { DailyChoice } from "./daily.ts";
+import { feedState } from "./feed.ts";
+import type { FeedInput, FeedSource, FeedState } from "./feed.ts";
 import { CommandGateway } from "./gateway.ts";
 
 /** 03 §4 space policy: 32 MiB budget, soft warning at 24 MiB or 80 % of the reported quota. */
@@ -115,6 +117,10 @@ export interface BranchSnapshot {
   readonly head: HeadRef;
   readonly projection: SeatProjection;
   readonly decisions: readonly DecisionLabel[];
+  /** Seat inputs on this branch path with the request ID and time cost each was accepted with. */
+  readonly inputs: readonly FeedInput[];
+  /** Seat-visible feed state of the head (04 §11 streams), stable while the head is unchanged. */
+  readonly feed: FeedState;
   readonly durability: Durability;
   readonly durable: HeadRef | null;
   readonly lost: string | null;
@@ -278,6 +284,7 @@ export class SessionStore {
   private revision = 0;
   private snapshot: StoreSnapshot;
   private readonly listeners = new Set<() => void>();
+  private readonly feeds = new Map<string, { readonly projection: SeatProjection; readonly rows: number; readonly state: FeedState }>();
   private openPromise: Promise<void> | null = null;
 
   constructor(deps: SessionDeps) {
@@ -435,12 +442,27 @@ export class SessionStore {
         const parentBranch = branch.parent === null ? undefined : run.session.branches.get(branch.parent.branchId);
         const parentCursor = branch.parent?.cursor;
         const forkBoundary = parentCursor === undefined ? undefined : branch.boundaries.find((x) => x.cursor[0] === parentCursor[0] && x.cursor[1] === parentCursor[1]);
+        const projection = this.projection(run, branch.head);
+        const cachedFeed = this.feeds.get(branchId);
+        let feed: FeedState;
+        if (cachedFeed !== undefined && cachedFeed.projection === projection && cachedFeed.rows === branch.rows.length) {
+          feed = cachedFeed.state;
+        } else {
+          const inputs: FeedInput[] = branch.rows.map((r, i) => {
+            const record = run.decisions.get(branch.prefixes[i + 1] ?? "");
+            return { index: r.index, tick: r.issueTick, verb: r.verb, requestId: record?.requestId ?? null, cost: record?.cost ?? 0 };
+          });
+          feed = feedState(projection, inputs);
+          this.feeds.set(branchId, { projection, rows: branch.rows.length, state: feed });
+        }
         branches.push({
           branchId,
           name: meta.name,
           parent: branch.parent === null || parentCursor === undefined ? null : { branchId: branch.parent.branchId, name: parentMeta?.name ?? (parentBranch === undefined ? "Unknown branch" : branch.parent.branchId.slice(0, 6)), cursor: parentCursor, tick: forkBoundary?.tick ?? 0 },
           head: headRef(branch.head),
-          projection: this.projection(run, branch.head),
+          projection,
+          inputs: feed.inputs,
+          feed,
           decisions: branch.rows.map((r) => ({ index: r.index, tick: r.issueTick, label: r.verb === "wait" || r.verb === "read" || r.verb === "finish" || r.verb === "diagnose" ? r.verb : this.labelOf(run, r.verb) })),
           durability: meta.state,
           durable: meta.durable,
@@ -561,6 +583,26 @@ export class SessionStore {
   }
 
   // ------------------------------------------------------------ commands
+
+  /**
+   * The engine host side of the seat projection channel (04 §11): the current seat-visible head
+   * of a branch and the one command gateway. `FeedHost` turns successive snapshots into revisioned
+   * initial and delta messages.
+   */
+  feedSource(): FeedSource {
+    return {
+      subscribe: this.subscribe,
+      head: (branchId) => {
+        for (const run of this.snapshot.runs.values()) {
+          const b = run.branches.find((x) => x.branchId === branchId);
+          if (b !== undefined) return { head: b.head.digest, state: b.feed };
+        }
+        return null;
+      },
+      issue: (branchId, expectedHead, verb, args, requestId) => this.issue(branchId, expectedHead, verb, args, requestId),
+      duplicate: (branchId, requestId) => this.runOfBranch(branchId)?.session.receipts.has(requestId) ?? false,
+    };
+  }
 
   /** Issue one seat input through the gateway against the head the player saw. */
   issue(branchId: string, expectedHead: string, verb: string, args: Json, requestId: string): CommandResponse {

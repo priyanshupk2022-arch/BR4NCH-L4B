@@ -41,7 +41,10 @@
     "test:daily": "vitest run tests/local/daily.test.ts && playwright test -c playwright.local.config.ts tests/local/daily.spec.ts",
     "test:offline": "playwright test -c playwright.local.config.ts tests/local/offline.spec.ts",
     "test:packs": "vitest run tests/local/portable.test.ts tests/local/pack.test.ts && playwright test -c playwright.local.config.ts tests/local/import.spec.ts",
-    "gate:m5": "node tools/qa/gate.mjs m5"
+    "gate:m5": "node tools/qa/gate.mjs m5",
+    "test:ops": "vitest run tests/ops && playwright test -c playwright.ops.config.ts tests/ops/commands.spec.ts tests/ops/flow.spec.ts tests/ops/mitigation.spec.ts tests/ops/focus.spec.ts",
+    "test:frames": "playwright test -c playwright.ops.config.ts tests/ops/frames.spec.ts",
+    "gate:m6": "node tools/qa/gate.mjs m6"
   },
   "dependencies": {
     "react": "19.2.0",

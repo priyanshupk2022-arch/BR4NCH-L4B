@@ -174,6 +174,24 @@
 .ops-path__relation { overflow-wrap: anywhere; }
 .ops-path__verb { color: var(--ink-secondary); }
 .ops-path__state { font-size: var(--type-label); }
+/* M6 wired war room: briefing cell, catalogue, finish, detail plot. */
+.ops-alert__statement--brief { font-size: var(--type-body); line-height: var(--leading-body, 1.5); }
+.ops-alert__statement--brief .bl-state__word { font-weight: var(--weight-label); }
+.ops-pager { margin-block: var(--sp-2); }
+.ops-catalogue { margin-block: var(--sp-3); }
+.ops-catalogue__list { list-style: none; display: grid; gap: 0; padding: 0; margin: 0; }
+.ops-catalogue__row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding-block: var(--sp-2); border-block-start: var(--hairline) solid var(--rule-soft); min-inline-size: 0; }
+.ops-catalogue__text { min-inline-size: 0; overflow-wrap: anywhere; }
+.ops-catalogue__row .bl-button { justify-self: start; }
+.ops-finish { margin-block-start: var(--sp-5); display: grid; gap: var(--sp-3); justify-items: start; }
+.ops-finish__intents { margin: 0; min-inline-size: 0; inline-size: 100%; }
+.ops-plot { min-inline-size: 0; margin-block-end: var(--sp-2); }
+.bl-plot { display: block; color: var(--plot-a); }
+.bl-plot__axis { stroke: var(--rule); stroke-width: 1; }
+.bl-plot__threshold line { stroke: var(--state-degraded); }
+.bl-plot__threshold text, .bl-plot__label { fill: var(--ink-secondary); font-family: var(--type-data); font-size: 12px; }
+.bl-hud__next { margin: 0; }
+.ops-run { gap: var(--sp-5); }
 
 /* ---------- S3 TalkTrack ---------- */
 .talk-due { margin: var(--sp-2) 0 0; }
@@ -352,6 +370,7 @@
   .ops-alert__cell + .ops-alert__cell { padding-inline-start: var(--sp-4); border-inline-start: var(--hairline) solid var(--rule); }
   .ops-mitigation { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   .ops-mitigation .bl-reason, .ops-mitigation .bl-armed { grid-column: 1 / -1; }
+  .ops-catalogue__row { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   .talk-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .pm-list__row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 }
