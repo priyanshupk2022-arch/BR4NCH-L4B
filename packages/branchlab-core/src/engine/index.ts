@@ -19,8 +19,8 @@ export type { ForkResult } from "./forkFromNode.ts";
 export { replayWitness, validateSolvability, GATE_VERSION, TRACE_NAMES } from "./validateSolvability.ts";
 export type { Failure, Inconclusive, PassReceipt, SolvabilityVerdict, TraceName, WitnessReplay } from "./validateSolvability.ts";
 export { projectSeat } from "./projectSeat.ts";
-export { diffBranches } from "./diff.ts";
-export type { BranchDiff, DiffInput } from "./diff.ts";
+export { diffBranches, firstSignalChange, seatSignals } from "./diff.ts";
+export type { BranchDiff, DiffInput, Divergence, Signal, SignalChange } from "./diff.ts";
 export { replayRows, boundaryOf, digestOf, splitCut, withCut } from "./replay.ts";
 export type { Boundary, ReplayResult } from "./replay.ts";
 

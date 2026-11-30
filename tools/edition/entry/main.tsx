@@ -2,8 +2,8 @@ import "@branchlab/core/ui/tokens.css";
 import "@branchlab/core/ui/fonts.css";
 import "@branchlab/core/ui/base.css";
 import "@branchlab/core/ui/screens.css";
-import { opsarenaSeat } from "@branchlab/opsarena";
-import { talktrackSeat } from "@branchlab/talktrack";
+import { opsarenaSeatMeta } from "@branchlab/opsarena/meta";
+import { talktrackSeatMeta } from "@branchlab/talktrack/meta";
 import { loadCatalogue, seatCatalogue } from "@branchlab/core/catalogue";
 import type { CatalogueItem } from "@branchlab/core/catalogue";
 import { openIndexedDb } from "@branchlab/core/local";
@@ -15,21 +15,30 @@ import type { CommandResponse, Json } from "@branchlab/core/engine";
 import { download } from "@branchlab/core/session/files";
 import { deskView, launcherView, managedRuns, primaryItem, runHref } from "@branchlab/core/session/views";
 import type { OfflineView, SeatInfo } from "@branchlab/core/session/views";
-import { ImportPanel, RunDesk, SeatFrame, Shell, StatusRegion } from "@branchlab/core/ui";
-import type { SeatModule, SeatRun as SeatRunProps } from "@branchlab/core/ui";
+import { ImportPanel, RunDesk, RunHeader, SeatFrame, Shell, StatusRegion } from "@branchlab/core/ui";
+import type { SeatModule, SeatProps, SeatRun as SeatRunProps } from "@branchlab/core/ui";
 import { Launcher } from "@branchlab/core/ui/screens";
-import { StrictMode, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { ReactNode, Ref } from "react";
+import type { Catalogue } from "@branchlab/core/catalogue";
+import { StrictMode, Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { ComponentType, ReactNode, Ref } from "react";
 import { createRoot } from "react-dom/client";
-import scenarioModule from "virtual:branchlab-catalogue";
 import { parseHash, titleFor } from "./routes.ts";
 import type { Route, SeatId } from "./routes.ts";
 
 const buildId = __BRANCHLAB_BUILD_ID__;
-const seats: readonly SeatModule[] = [opsarenaSeat, talktrackSeat];
+/**
+ * Seat workspaces, the debrief and the shared reader load on demand (03 §9 entry budget); the
+ * portable build inlines the same chunks into one file. Metadata stays in the entry for routing.
+ */
+const OpsArenaComponent: ComponentType<SeatProps> = lazy(() => import("@branchlab/opsarena").then((m) => ({ default: m.opsarenaSeat.Component })));
+const TalkTrackComponent: ComponentType<SeatProps> = lazy(() => import("@branchlab/talktrack").then((m) => ({ default: m.talktrackSeat.Component })));
+const DebriefRoute = lazy(() => import("./debrief.tsx").then((m) => ({ default: m.DebriefRoute })));
+const SharedRoute = lazy(() => import("./debrief.tsx").then((m) => ({ default: m.SharedRoute })));
+const seats: readonly SeatModule[] = [
+  { ...opsarenaSeatMeta, Component: OpsArenaComponent },
+  { ...talktrackSeatMeta, Component: TalkTrackComponent },
+];
 const seatInfos: readonly SeatInfo[] = seats.map((s) => ({ seat: s.seat, id: s.id, title: s.title, verb: s.verb, sentence: s.sentence, route: s.route }));
-/** Discovered from scenarios/*.scenario.json at build time and re-checked here; no per-file code. */
-const catalogue = loadCatalogue(scenarioModule);
 /** Installation base: stores are scoped to the directory that serves this page (03 §4). */
 const base = location.pathname.replace(/[^/]*$/, "");
 const lastSeatKey = `branchlab:${base}:lastSeat`;
@@ -43,15 +52,20 @@ function newId(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-const store = new SessionStore({
-  base,
-  catalogue,
-  now: () => Date.now(),
-  utcDate: () => utcDateOf(Date.now()),
-  newId,
-  openDevice: () => openIndexedDb(base),
-  yieldToHost: () => new Promise((resolve) => setTimeout(resolve, 0)),
-});
+/** Created once the catalogue data chunk has loaded (see `boot`). */
+let store: SessionStore;
+
+function createStore(catalogue: Catalogue): SessionStore {
+  return new SessionStore({
+    base,
+    catalogue,
+    now: () => Date.now(),
+    utcDate: () => utcDateOf(Date.now()),
+    newId,
+    openDevice: () => openIndexedDb(base),
+    yieldToHost: () => new Promise((resolve) => setTimeout(resolve, 0)),
+  });
+}
 
 // ---------------------------------------------------------------- preferences (03 §4: last seat only)
 
@@ -205,12 +219,21 @@ function takeFocus(): "heading" | "task" | null {
   return f;
 }
 
-window.addEventListener("hashchange", () => {
+/** Navigate within the app and say where focus belongs once the new view is usable. */
+function navigate(hash: string, focus: "task" | "heading"): void {
   navigated = true;
-  pendingFocus ??= "heading";
-  void resolve(location.hash);
-});
-void resolve(location.hash);
+  pendingFocus = focus;
+  location.hash = hash;
+}
+
+/** Run header of an open branch, for the debrief's in-place re-assessment after a fork. */
+function headerOf(branchId: string) {
+  return deskView(store.getSnapshot(), branchId, seatInfos, store.daily(), null)?.header ?? null;
+}
+
+function pageUrl(): string {
+  return location.href.replace(/#.*$/, "");
+}
 
 // ---------------------------------------------------------------- actions
 
@@ -299,7 +322,8 @@ function LocalExits() {
 function SeatRun({ snapshot, current, headingRef }: { readonly snapshot: StoreSnapshot; readonly current: View; readonly headingRef: Ref<HTMLHeadingElement> }) {
   const desk = current.branchId === null ? null : deskView(snapshot, current.branchId, seatInfos, store.daily(), current.requested);
   const runModule = seats.find((s) => s.seat === (desk === null ? undefined : snapshot.runs.get(desk.runId)?.record.start[9]));
-  const feed = useFeed(desk !== null && runModule?.workspace === true ? desk.branchId : null);
+  const debrief = current.route.kind === "run" && current.route.view === "debrief";
+  const feed = useFeed(desk !== null && runModule?.workspace === true && !debrief ? desk.branchId : null);
   if (desk === null) {
     if (current.error !== null) {
       return (
@@ -319,6 +343,20 @@ function SeatRun({ snapshot, current, headingRef }: { readonly snapshot: StoreSn
   const seat = seats.find((s) => s.seat === run?.record.start[9]);
   if (run === undefined || seat === undefined) return null;
   const branchId = desk.branchId;
+  if (current.route.kind === "run" && current.route.view === "debrief") {
+    return (
+      <Suspense
+        fallback={
+          <div className="bl-desk">
+            <RunHeader header={desk.header} onExport={() => void exportRun(desk.runId)} />
+            <p>Preparing history · loading the debrief</p>
+          </div>
+        }
+      >
+        <DebriefRoute store={store} snapshot={snapshot} desk={desk} headingRef={headingRef} pageUrl={pageUrl()} newId={newId} navigate={navigate} headerOf={headerOf} />
+      </Suspense>
+    );
+  }
   const handlers = {
     onAct: (actionId: string, head: string) => followHead(store.issue(branchId, head, actionId, {}, requestId())),
     onWait: (head: string) => followHead(store.issue(branchId, head, "wait", { ticks: 1 }, requestId())),
@@ -359,15 +397,24 @@ function SeatRun({ snapshot, current, headingRef }: { readonly snapshot: StoreSn
     ? { desk, handlers, item: run.item, startId: run.record.startId, mirror: feed.mirror, issue: feed.issue, announce: snapshot.announce, takeFocus }
     : undefined;
   return (
-    <seat.Component
-      key={seat.workspace === true ? branchId : seat.id}
-      headingRef={headingRef}
-      buildId={buildId}
-      catalogue={seatCatalogue(snapshot.catalogue, seat.seat)}
-      desk={<RunDesk key={branchId} view={desk} handlers={handlers} />}
-      {...(live === undefined ? {} : { run: live })}
-      onReveal={(item, startId) => store.recordExposure(item, startId)}
-    />
+    <Suspense
+      fallback={
+        <div className="bl-desk">
+          <RunHeader header={desk.header} onExport={handlers.onExport} />
+          <p>Loading {seat.title} · preparing the seat workspace</p>
+        </div>
+      }
+    >
+      <seat.Component
+        key={seat.workspace === true ? branchId : seat.id}
+        headingRef={headingRef}
+        buildId={buildId}
+        catalogue={seatCatalogue(snapshot.catalogue, seat.seat)}
+        desk={<RunDesk key={branchId} view={desk} handlers={handlers} />}
+        {...(live === undefined ? {} : { run: live })}
+        onReveal={(item, startId) => store.recordExposure(item, startId)}
+      />
+    </Suspense>
   );
 }
 
@@ -421,6 +468,13 @@ function renderRoute(snapshot: StoreSnapshot, current: View, headingRef: Ref<HTM
         </Frame>
       );
     case "shared":
+      if (route.prefix !== "s") {
+        return (
+          <Suspense fallback={<p>Reading summary · verifying shared decisions</p>}>
+            <SharedRoute store={store} prefix={route.prefix} payload={route.payload} headingRef={headingRef} seatLinks={seats.map((s) => ({ href: s.route, label: `Start ${s.title} at 0:00` }))} navigate={navigate} />
+          </Suspense>
+        );
+      }
       return (
         <Frame headingRef={headingRef} title="Shared link unavailable" role="Local import">
           <p>This shared link cannot be opened here. Import the sender’s replay file instead, or start a local seat.</p>
@@ -453,9 +507,12 @@ function ownsStatus(snapshot: StoreSnapshot, current: View): boolean {
 
 function documentTitle(snapshot: StoreSnapshot, current: View): string {
   if (current.route.kind !== "run" || current.branchId === null) return titleFor(current.route);
-  const desk = deskView(snapshot, current.branchId, seatInfos, null, null);
-  if (desk === null) return "Run";
-  return `${desk.header.seatTitle} · ${desk.header.playing.name} · ${desk.terminal ? "Finished" : "Playing"}`;
+  for (const run of snapshot.runs.values()) {
+    const b = run.branches.find((x) => x.branchId === current.branchId);
+    const seat = seats.find((x) => x.seat === run.record.start[9]);
+    if (b !== undefined) return `${seat?.title ?? run.record.start[9]} · ${b.name} · ${current.route.kind === "run" && current.route.view === "debrief" ? "Debrief" : b.projection.terminal ? "Finished" : "Playing"}`;
+  }
+  return "Run";
 }
 
 function App() {
@@ -507,10 +564,34 @@ function App() {
   );
 }
 
-const container = document.getElementById("root");
-if (container === null) throw new Error("Missing #root element in index.html.");
-createRoot(container).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+/**
+ * Load the discovered catalogue (its own data chunk), create the session store, start routing and
+ * render. Scenarios come from scenarios/*.scenario.json at build time and are re-checked here.
+ */
+async function boot(): Promise<void> {
+  const container = document.getElementById("root");
+  if (container === null) throw new Error("Missing #root element in index.html.");
+  const scenarioModule = (await import("virtual:branchlab-catalogue")).default;
+  store = createStore(loadCatalogue(scenarioModule));
+  // Start fetching both seat workspaces now so a seat route rarely waits on its chunk.
+  void import("@branchlab/opsarena");
+  void import("@branchlab/talktrack");
+  window.addEventListener("hashchange", () => {
+    navigated = true;
+    pendingFocus ??= "heading";
+    void resolve(location.hash);
+  });
+  void resolve(location.hash);
+  createRoot(container).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}
+
+boot().catch((error: unknown) => {
+  const container = document.getElementById("root");
+  const message = error instanceof Error ? error.message : String(error);
+  if (container !== null) container.textContent = `BranchLab could not start: ${message}. Reload the page, or open the downloadable offline edition.`;
+  throw error;
+});

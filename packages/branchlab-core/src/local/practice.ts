@@ -4,7 +4,7 @@
  * to write inside the same transaction as the decision or root that caused them.
  */
 import type { Seat } from "../contracts/scenario.ts";
-import type { DailyLedger, ExposureLedger, PracticeRecord, SeatLedger } from "./journal.ts";
+import type { DailyLedger, ExposureLedger, MeasureLedger, PracticeRecord, SeatLedger } from "./journal.ts";
 import { practiceKey } from "./journal.ts";
 
 export type Ledger = ReadonlyMap<string, PracticeRecord>;
@@ -68,6 +68,63 @@ export function dailyState(ledger: Ledger, date: string, seat: Seat): DailyState
   if (daily.completed) return "completed";
   if (daily.exposed) return "solution-seen";
   return "resume-first-attempt";
+}
+
+/** The measure record of one finished branch (written with its finish decision). */
+export function measureRecord(m: Omit<MeasureLedger, "format" | "key" | "kind">): MeasureLedger {
+  return { format: 1, key: practiceKey("measure", m.runId, m.branchId), kind: "measure", ...m };
+}
+
+/** A seat outcome that earns Responder (04 §6): Ops restored, TalkTrack verified close or responsible handoff. */
+export function qualifies(seat: Seat, outcome: string): boolean {
+  return seat === "ops" ? outcome === "restored" : outcome === "verified-close" || outcome === "responsible-handoff";
+}
+
+export interface PracticeSummary {
+  readonly seat: Seat;
+  readonly incidentId: string;
+  /** "ttr" on OpsArena, "first-update" on TalkTrack (04 §6 typed measures). */
+  readonly metric: "ttr" | "first-update";
+  /** Finished branches of this incident in this seat on this device. */
+  readonly runs: number;
+  /** Runs with a value for the metric, and their mean in ms (null for none). Never an elapsed-time substitute. */
+  readonly withValue: number;
+  readonly without: number;
+  readonly meanMs: number | null;
+  readonly values: readonly { readonly runId: string; readonly branchId: string; readonly seed: string; readonly ms: number | null; readonly outcome: string }[];
+  readonly responder: { readonly earned: boolean; readonly by: { readonly seed: string; readonly outcome: string } | null };
+  readonly investigator: { readonly earned: boolean; readonly seeds: readonly string[]; readonly remaining: number };
+}
+
+const TICK = 30_000;
+
+/**
+ * Local practice measures for one incident and seat (06a S5 "Practice and Daily", AC-26). The mean
+ * covers only runs with a value; unresolved runs are counted separately, never as zero. Rank keys
+ * on the distinct (incident, seed, seat) of reviewed cases, so a repeated seed adds nothing.
+ */
+export function practiceSummary(ledger: Ledger, seat: Seat, incidentId: string): PracticeSummary {
+  const all = [...ledger.values()].filter((r): r is MeasureLedger => r.kind === "measure" && r.seat === seat);
+  const mine = all.filter((r) => r.incidentId === incidentId).sort((a, b) => a.finishedAt - b.finishedAt || (a.key < b.key ? -1 : 1));
+  const metric = seat === "ops" ? "ttr" : "first-update";
+  const valueOf = (r: MeasureLedger): number | null => {
+    const ticks = metric === "ttr" ? r.ttrTicks : r.firstUpdateTicks;
+    return ticks === null ? null : ticks * TICK;
+  };
+  const values = mine.map((r) => ({ runId: r.runId, branchId: r.branchId, seed: r.seed, ms: valueOf(r), outcome: r.outcome }));
+  const present = values.flatMap((v) => (v.ms === null ? [] : [v.ms]));
+  const meanMs = present.length === 0 ? null : Math.round(present.reduce((a, b) => a + b, 0) / present.length);
+  const reviewed = all.filter((r) => r.reviewed);
+  const first = reviewed.slice().sort((a, b) => a.finishedAt - b.finishedAt).find((r) => qualifies(seat, r.outcome));
+  const seeds = new Set<string>();
+  for (const r of reviewed) if (r.verifiedCause) seeds.add(`${r.incidentId}|${r.seed}`);
+  const distinct = [...seeds].sort();
+  const earnedInvestigator = first !== undefined && distinct.length >= 2;
+  return {
+    seat, incidentId, metric, runs: mine.length, withValue: present.length, without: mine.length - present.length, meanMs, values,
+    responder: { earned: first !== undefined, by: first === undefined ? null : { seed: first.seed, outcome: first.outcome } },
+    investigator: { earned: earnedInvestigator, seeds: distinct.map((k) => k.split("|")[1] ?? k), remaining: Math.max(0, 2 - distinct.length) },
+  };
 }
 
 export function seatHistory(ledger: Ledger, seat: Seat): SeatLedger["finished"] {

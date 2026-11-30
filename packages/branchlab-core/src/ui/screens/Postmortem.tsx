@@ -6,17 +6,28 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 import type { Ref } from "react";
-import { clock, percent } from "../format.ts";
+import { clock } from "../format.ts";
 import { CARD_ACCENT, CARD_EDGE, FORK_CONNECTOR, cancelMark, playOnce } from "../motion.ts";
-import { Disclosure, Mark, RunHeader, SkipLinks, StateLabel, StatusRegion, Tree } from "../primitives.tsx";
-import type { TreeItem } from "../primitives.tsx";
-import type { AxisView, BranchView, CardView, PostmortemView, TreeNodeView } from "../view.ts";
+import { Axes } from "../postmortem/Axes.tsx";
+import { BranchList } from "../postmortem/BranchList.tsx";
+import { BranchTree } from "../postmortem/BranchTree.tsx";
+import { Diff } from "../postmortem/Diff.tsx";
+import { Practice } from "../postmortem/Practice.tsx";
+import { Mark, RunHeader, SkipLinks, StateLabel, StatusRegion } from "../primitives.tsx";
+import type { BranchView, CardView, PostmortemView, TreeNodeView } from "../view.ts";
 
 export type PostmortemIntent =
   | { readonly kind: "fork"; readonly nodeId: string }
   | { readonly kind: "compare"; readonly branchId: string }
   | { readonly kind: "other-seat" }
-  | { readonly kind: "export-replay" };
+  | { readonly kind: "export-replay" }
+  | { readonly kind: "inspect"; readonly nodeId: string }
+  | { readonly kind: "rename"; readonly branchId: string; readonly name: string }
+  | { readonly kind: "export-card" }
+  | { readonly kind: "export-report" }
+  | { readonly kind: "export-moment"; readonly nodeId: string }
+  | { readonly kind: "export-return" }
+  | { readonly kind: "make-link"; readonly nodeId: string };
 
 export interface PostmortemProps {
   readonly view: PostmortemView;
@@ -24,13 +35,6 @@ export interface PostmortemProps {
   readonly headingRef: Ref<HTMLHeadingElement>;
   readonly status: string;
 }
-
-const RESULT_WORD: Readonly<Record<AxisView["result"], string>> = {
-  met: "Met",
-  "partly-met": "Partly met",
-  unmet: "Unmet",
-  "not-assessed": "Not assessed",
-};
 
 function branchName(branches: readonly BranchView[], id: string): string {
   const b = branches.find((x) => x.id === id);
@@ -49,7 +53,7 @@ function nodeKind(n: TreeNodeView): string {
     case "start":
       return "Start";
     case "tick":
-      return "Tick · after arrivals";
+      return n.inside === undefined || n.inside === null ? "Tick · after arrivals" : `Tick · inside ${n.inside}`;
     case "predecision":
       return `Before decision ${String(n.decision ?? 0)}`;
     case "endpoint":
@@ -59,36 +63,6 @@ function nodeKind(n: TreeNodeView): string {
 
 function nodeLabel(n: TreeNodeView, branches: readonly BranchView[]): string {
   return `${branchName(branches, n.branchId)} · ${nodeKind(n)} · ${clock(n.tick)}`;
-}
-
-function AxisRow({ axis }: { readonly axis: AxisView }) {
-  const state = axis.result === "met" ? "grade-met" : axis.result === "partly-met" ? "grade-partly-met" : axis.result === "unmet" ? "grade-unmet" : "grade-not-assessed";
-  return (
-    <tr className="pm-axis">
-      <th scope="row" className="pm-axis__name">
-        {axis.name}
-      </th>
-      <td className="pm-axis__result">
-        <StateLabel state={state} word={RESULT_WORD[axis.result]} />
-      </td>
-      <td className="bl-num pm-axis__score">{axis.scoreBp === null ? "—" : percent(axis.scoreBp)}</td>
-      <td className="pm-axis__basis">{axis.basis}</td>
-      <td className="pm-axis__reason">
-        <Disclosure summary={`Reason · ${axis.name}`}>
-          <p>{axis.reason}</p>
-          {axis.criteria.length === 0 ? null : (
-            <ul className="pm-criteria">
-              {axis.criteria.map((c) => (
-                <li key={c.criterion}>
-                  <span className="pm-criteria__name">{c.criterion}</span> <span className="bl-num">{`${String(c.numerator)}/${String(c.denominator)}`}</span> · {c.reason} · {c.actor} at {clock(c.tick)}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Disclosure>
-      </td>
-    </tr>
-  );
 }
 
 function Card({ card, preview }: { readonly card: CardView; readonly preview: boolean }) {
@@ -175,15 +149,39 @@ function Card({ card, preview }: { readonly card: CardView; readonly preview: bo
   );
 }
 
+function RenameForm({ branch, onRename }: { readonly branch: BranchView; readonly onRename: (name: string) => void }) {
+  const ids = useId();
+  const [name, setName] = useState(branch.title ?? branch.name);
+  useEffect(() => setName(branch.title ?? branch.name), [branch.id, branch.name, branch.title]);
+  return (
+    <form
+      className="pm-rename"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onRename(name);
+      }}
+    >
+      <label className="bl-label" htmlFor={`${ids}-name`}>
+        Rename {branch.name}
+      </label>
+      <div className="bl-row">
+        <input id={`${ids}-name`} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="bl-button bl-button--quiet" disabled={name.trim().length === 0}>
+          Save name
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function Postmortem({ view, onIntent, headingRef, status }: PostmortemProps) {
   const ids = useId();
+  const live = view.live;
   const [selected, setSelected] = useState(view.selectedNodeId);
   const [mode, setMode] = useState<"tree" | "list">(() =>
     typeof window !== "undefined" && window.matchMedia("(min-width: 48rem)").matches ? "tree" : "list",
   );
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [showCard, setShowCard] = useState(false);
-  const [listPage, setListPage] = useState(0);
   const connector = useRef<SVGCircleElement>(null);
   const forked = useRef(view.branches.length);
 
@@ -197,33 +195,20 @@ export function Postmortem({ view, onIntent, headingRef, status }: PostmortemPro
     return () => cancelMark("fork-connector");
   }, [view.branches.length]);
 
-  const node = view.nodes.find((n) => n.id === selected) ?? view.nodes[0];
-  const parentOf = new Map(view.nodes.map((n) => [n.id, n.parentNodeId]));
-  const children = new Set(view.nodes.map((n) => n.parentNodeId).filter((p): p is string => p !== null));
-  const hidden = (n: TreeNodeView): boolean => {
-    let p = parentOf.get(n.id) ?? null;
-    while (p !== null) {
-      if (collapsed.has(p)) return true;
-      p = parentOf.get(p) ?? null;
-    }
-    return false;
+  const inspect = (nodeId: string) => {
+    setSelected(nodeId);
+    if (live !== undefined) onIntent({ kind: "inspect", nodeId });
   };
-  const items: TreeItem[] = view.nodes
-    .filter((n) => !hidden(n))
-    .map((n) => ({
-      id: n.id,
-      level: n.depth + 1,
-      label: nodeLabel(n, view.branches),
-      detail: `${n.depth > 4 ? `depth ${String(n.depth)} · ` : ""}${n.lastInput === null ? "no input yet" : `last input ${n.lastInput}`}`,
-      parentId: n.parentNodeId,
-      hasChildren: children.has(n.id),
-      expanded: !collapsed.has(n.id),
-    }));
-  const PAGE = 40;
-  const listPages = Math.max(1, Math.ceil(view.nodes.length / PAGE));
-  const listNodes = view.nodes.slice(listPage * PAGE, listPage * PAGE + PAGE);
+  const node = view.nodes.find((n) => n.id === selected) ?? view.nodes[0];
+  const label = (n: TreeNodeView) => nodeLabel(n, view.branches);
+  const byId = new Map(view.nodes.map((n) => [n.id, n]));
+  const listNodes = live === undefined ? view.nodes : live.chronological.flatMap((id) => {
+    const n = byId.get(id);
+    return n === undefined ? [] : [n];
+  });
   const playing = view.header.playing;
   const compare = view.compare;
+  const inspectedBranch = node === undefined ? undefined : view.branches.find((b) => b.id === node.branchId);
 
   return (
     <div className="bl-screen pm">
@@ -241,26 +226,38 @@ export function Postmortem({ view, onIntent, headingRef, status }: PostmortemPro
             {view.outcome}
           </h1>
           <p className="pm-physical">{view.physical}</p>
-          <p className="bl-meta">Assessed at {clock(view.horizonTick)} · four independent axes, no combined score</p>
-          <table className="bl-table pm-axes">
-            <caption>Four independent axes at {clock(view.horizonTick)}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Axis</th>
-                <th scope="col">Result</th>
-                <th scope="col" className="bl-num">
-                  Score
-                </th>
-                <th scope="col">Earned against possible</th>
-                <th scope="col">Reason</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.axes.map((a) => (
-                <AxisRow key={a.id} axis={a} />
-              ))}
-            </tbody>
-          </table>
+          <p className="bl-meta">{live?.assessed ?? `Assessed at ${clock(view.horizonTick)} · four independent axes, no combined score`}</p>
+          <Axes axes={view.axes} horizonTick={view.horizonTick} live={live} onInspect={inspect} />
+          {live === undefined ? null : (
+            <>
+              <h2 className="pm-subhead">Open work at {clock(view.horizonTick)}</h2>
+              {live.openWork.length === 0 ? (
+                <p>No open work at this boundary.</p>
+              ) : (
+                <ul className="pm-open">
+                  {live.openWork.map((d) => (
+                    <li key={d.id}>
+                      <StateLabel state="grade-open-work" word={d.what}>
+                        · {d.owner ?? "Unassigned"} · {d.check ?? "no next check"} · next contact {d.contactTick === null ? "Unscheduled" : clock(d.contactTick)}
+                      </StateLabel>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <h2 className="pm-subhead">Submitted diagnosis</h2>
+              <p>
+                {live.diagnosis === null ? (
+                  <StateLabel state="grade-missing-proof" word="No diagnosis submitted on this branch" />
+                ) : (
+                  <>
+                    {live.diagnosis.statement}
+                    {live.diagnosis.missing === null ? "" : ` · still missing: ${live.diagnosis.missing}`}
+                  </>
+                )}
+              </p>
+              <Practice view={live.practice} />
+            </>
+          )}
           <p>
             <button type="button" className="bl-button bl-button--quiet" onClick={() => onIntent({ kind: "other-seat" })}>
               {view.otherSeat}
@@ -321,7 +318,13 @@ export function Postmortem({ view, onIntent, headingRef, status }: PostmortemPro
                       ))}
                   </select>
                 </label>
+                {live === undefined ? null : (
+                  <button type="button" className="bl-button bl-button--quiet" onClick={() => onIntent({ kind: "export-moment", nodeId: node.id })}>
+                    Share this moment · replay file
+                  </button>
+                )}
               </div>
+              {live === undefined || inspectedBranch === undefined ? null : <RenameForm branch={inspectedBranch} onRename={(name) => onIntent({ kind: "rename", branchId: inspectedBranch.id, name })} />}
             </div>
           )}
           <div className="pm-mode" role="group" aria-label="History view">
@@ -333,52 +336,9 @@ export function Postmortem({ view, onIntent, headingRef, status }: PostmortemPro
             </button>
           </div>
           {mode === "tree" ? (
-            <Tree
-              label="Branch tree"
-              items={items}
-              selectedId={selected}
-              onInspect={setSelected}
-              onToggle={(id, expanded) =>
-                setCollapsed((c) => {
-                  const next = new Set(c);
-                  if (expanded) next.delete(id);
-                  else next.add(id);
-                  return next;
-                })
-              }
-            />
+            <BranchTree nodes={view.nodes} selectedId={selected} playingId={playing.id} label={label} onInspect={inspect} />
           ) : (
-            <>
-              <ol className="pm-list" aria-label={`Chronological boundaries, page ${String(listPage + 1)} of ${String(listPages)}`}>
-                {listNodes.map((n) => (
-                  <li key={n.id} className="pm-list__row" aria-current={n.id === selected ? "true" : undefined}>
-                    <span className="pm-list__label">{nodeLabel(n, view.branches)}</span>
-                    <span className="pm-list__actions">
-                      <button type="button" className="bl-button bl-button--quiet" onClick={() => setSelected(n.id)} aria-pressed={n.id === selected}>
-                        Inspect
-                      </button>
-                      <button type="button" className="bl-button bl-button--quiet" onClick={() => onIntent({ kind: "fork", nodeId: n.id })}>
-                        Fork
-                        <span className="bl-visually-hidden"> from {nodeLabel(n, view.branches)}</span>
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-              {listPages > 1 ? (
-                <div className="pm-pager">
-                  <button type="button" className="bl-button bl-button--quiet" disabled={listPage === 0} onClick={() => setListPage((p) => Math.max(0, p - 1))}>
-                    Earlier boundaries
-                  </button>
-                  <span className="bl-meta">
-                    Page {listPage + 1} of {listPages} · {view.nodes.length} boundaries
-                  </span>
-                  <button type="button" className="bl-button bl-button--quiet" disabled={listPage >= listPages - 1} onClick={() => setListPage((p) => Math.min(listPages - 1, p + 1))}>
-                    Later boundaries
-                  </button>
-                </div>
-              ) : null}
-            </>
+            <BranchList nodes={listNodes} selectedId={selected} label={label} onInspect={inspect} onFork={(nodeId) => onIntent({ kind: "fork", nodeId })} />
           )}
         </section>
 
@@ -387,72 +347,11 @@ export function Postmortem({ view, onIntent, headingRef, status }: PostmortemPro
           {compare === null ? (
             <p>
               <StateLabel state="branch-no-changed-signal" word="One branch so far.">
-                Fork from a boundary to make a comparison branch.
+                {view.branches.length > 1 ? "Choose a branch under Compare with." : "Fork from a boundary to make a comparison branch."}
               </StateLabel>
             </p>
           ) : (
-            <>
-              <ul className="pm-diff__facts">
-                <li>
-                  <StateLabel state="branch-common-prefix" word={compare.commonThrough} />
-                </li>
-                <li>
-                  <StateLabel state="branch-divergence" word="First changed decision">
-                    · {compare.firstChange}
-                  </StateLabel>
-                </li>
-                <li>
-                  <StateLabel state="branch-divergence" word="First changed signal">
-                    · {compare.firstSignal}
-                  </StateLabel>
-                </li>
-              </ul>
-              <table className="bl-table pm-diff__table">
-                <caption>
-                  Through {clock(compare.horizonTick)} · A {compare.a} · B {compare.b}
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Measure</th>
-                    <th scope="col" className="bl-num">
-                      A · {compare.a}
-                    </th>
-                    <th scope="col" className="bl-num">
-                      B · {compare.b}
-                    </th>
-                    <th scope="col" className="bl-num">
-                      B minus A
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {compare.rows.map((r) => (
-                    <tr key={r.measure}>
-                      <th scope="row">
-                        {r.measure}
-                        <span className="bl-meta bl-block">{r.unit}</span>
-                      </th>
-                      <td className="bl-num" data-label={`A · ${compare.a}`}>
-                        {r.a}
-                      </td>
-                      <td className="bl-num" data-label={`B · ${compare.b}`}>
-                        {r.b}
-                      </td>
-                      <td className="bl-num" data-label="B minus A">
-                        {r.delta}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {compare.uncovered === null ? null : (
-                <p>
-                  <StateLabel state="branch-uncovered-interval" word="Uncovered interval">
-                    · {compare.uncovered}
-                  </StateLabel>
-                </p>
-              )}
-            </>
+            <Diff compare={compare} />
           )}
 
           <h2 className="pm-card__title">Incident Postmortem Card</h2>
@@ -463,20 +362,64 @@ export function Postmortem({ view, onIntent, headingRef, status }: PostmortemPro
             </button>
           </p>
           {showCard ? <Card card={view.card} preview={showCard} /> : null}
-          <div className="pm-exports" role="group" aria-label="Exports" aria-describedby={`${ids}-export-reason`}>
-            <button type="button" className="bl-button bl-button--quiet" disabled>
-              Export card
-            </button>
-            <button type="button" className="bl-button bl-button--quiet" disabled>
-              Export full report
-            </button>
-            <button type="button" className="bl-button bl-button--quiet" disabled>
-              Export replay
-            </button>
-          </div>
-          <p className="bl-reason" id={`${ids}-export-reason`}>
-            This visual fixture has no recorded replay, so nothing can be exported from it. Exports are written from a played branch.
-          </p>
+          {live === undefined ? (
+            <>
+              <div className="pm-exports" role="group" aria-label="Exports" aria-describedby={`${ids}-export-reason`}>
+                <button type="button" className="bl-button bl-button--quiet" disabled>
+                  Export card
+                </button>
+                <button type="button" className="bl-button bl-button--quiet" disabled>
+                  Export full report
+                </button>
+                <button type="button" className="bl-button bl-button--quiet" disabled>
+                  Export replay
+                </button>
+              </div>
+              <p className="bl-reason" id={`${ids}-export-reason`}>
+                This visual fixture has no recorded replay, so nothing can be exported from it. Exports are written from a played branch.
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="pm-exports" role="group" aria-label="Exports" aria-describedby={`${ids}-export-note`}>
+                <button type="button" className="bl-button bl-button--quiet" onClick={() => onIntent({ kind: "export-card" })}>
+                  Export card
+                </button>
+                <button type="button" className="bl-button bl-button--quiet" onClick={() => onIntent({ kind: "export-report" })}>
+                  Export full report
+                </button>
+                <button type="button" className="bl-button bl-button--quiet" onClick={() => onIntent({ kind: "export-replay" })}>
+                  Export replay
+                </button>
+                {playing.parentId === null ? null : (
+                  <button type="button" className="bl-button bl-button--quiet" onClick={() => onIntent({ kind: "export-return" })}>
+                    Return fork
+                  </button>
+                )}
+                {node === undefined ? null : (
+                  <button type="button" className="bl-button bl-button--quiet" onClick={() => onIntent({ kind: "make-link", nodeId: node.id })}>
+                    Make a link to this moment
+                  </button>
+                )}
+              </div>
+              <p className="bl-meta" id={`${ids}-export-note`}>
+                Card and full report are separate standalone HTML files written on this device. Nothing is uploaded. Anyone with a link or file can forward it.
+              </p>
+              {live.link.state === "none" ? null : live.link.state === "ready" && live.link.href !== null ? (
+                <p className="pm-link">
+                  <StateLabel state="save-inline-ready" word="Link ready">
+                    · <a href={live.link.href}>{live.link.detail ?? "Open the shared moment"}</a>
+                  </StateLabel>
+                </p>
+              ) : (
+                <p className="pm-link">
+                  <StateLabel state="save-file-ready" word="Use the replay file">
+                    · {live.link.detail ?? "This moment does not fit in a 6,000-byte link."}
+                  </StateLabel>
+                </p>
+              )}
+            </>
+          )}
         </section>
       </div>
     </div>

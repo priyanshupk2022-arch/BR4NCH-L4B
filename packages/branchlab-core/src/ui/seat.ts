@@ -52,3 +52,6 @@ export interface SeatModule {
   readonly workspace?: boolean;
   readonly Component: ComponentType<SeatProps>;
 }
+
+/** Seat metadata without its workspace component (the router loads the component on demand). */
+export type SeatMeta = Omit<SeatModule, "Component">;

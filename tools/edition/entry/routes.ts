@@ -5,7 +5,7 @@ export type Route =
   | { readonly kind: "seat"; readonly seat: SeatId }
   | { readonly kind: "case"; readonly scenarioId: string; readonly revision: string; readonly seat: SeatId; readonly seed: string | null; readonly replay: boolean }
   | { readonly kind: "daily"; readonly seat: SeatId; readonly practice: boolean }
-  | { readonly kind: "run"; readonly branchId: string; readonly index: number }
+  | { readonly kind: "run"; readonly branchId: string; readonly index: number; readonly view?: "debrief" }
   | { readonly kind: "import" }
   | { readonly kind: "shared"; readonly prefix: "s" | "r" | "p"; readonly payload: string }
   | { readonly kind: "not-found"; readonly hash: string };
@@ -57,7 +57,8 @@ export function parseHash(hash: string): Route {
     if (seat !== null && (seed === null || SEED.test(seed))) return { kind: "case", scenarioId: second, revision: rest[0] ?? "", seat, seed, replay: q.get("mode") === "replay" };
   }
   if (head === "run" && rest.length === 1 && second !== undefined && LOCAL_ID.test(second) && INDEX.test(rest[0] ?? "") && Number(rest[0]) <= MAX_DECISIONS) {
-    return { kind: "run", branchId: second, index: Number(rest[0]) };
+    const run = { kind: "run", branchId: second, index: Number(rest[0]) } as const;
+    return q.get("view") === "debrief" ? { ...run, view: "debrief" } : run;
   }
   if ((head === "s" || head === "r" || head === "p") && second !== undefined) {
     return { kind: "shared", prefix: head, payload: [second, ...rest].join("/") };
@@ -74,11 +75,11 @@ export function titleFor(route: Route): string {
     case "case":
       return route.seat === "opsarena" ? "OpsArena" : "TalkTrack";
     case "run":
-      return "Run";
+      return route.view === "debrief" ? "Debrief" : "Run";
     case "import":
       return "Import";
     case "shared":
-      return "Shared link unavailable";
+      return route.prefix === "r" ? "Shared moment" : route.prefix === "p" ? "Sender’s summary" : "Shared link unavailable";
     case "not-found":
       return "Page not found";
   }

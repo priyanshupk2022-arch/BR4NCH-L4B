@@ -95,6 +95,8 @@ export interface RunDeskView {
   readonly cases: readonly DeskCaseView[];
   readonly currentCase: string;
   readonly otherSeat: { readonly href: string; readonly label: string } | null;
+  /** S5 debrief and branch tree of this branch at its head (`#/run/<branch>/<index>?view=debrief`). */
+  readonly debriefHref: string;
 }
 
 const EDITION = "Edition 1";
@@ -113,6 +115,11 @@ export function caseHref(item: CatalogueItem, info: SeatInfo, seed: string | nul
 
 export function runHref(branchId: string, index: number): string {
   return `#/run/${branchId}/${String(index)}`;
+}
+
+/** S5 for a local branch: the run route with the debrief view (03 §8 `#/run/…` local navigation). */
+export function debriefHref(branchId: string, index: number): string {
+  return `${runHref(branchId, index)}?view=debrief`;
 }
 
 function shortHead(digest: string): string {
@@ -369,5 +376,6 @@ export function deskView(snapshot: StoreSnapshot, branchId: string, seats: reado
     cases,
     currentCase: run.item.contentHash,
     otherSeat: other === undefined || otherItem === undefined ? null : { href: caseHref(otherItem, other, run.record.start[8]), label: `Same seed in ${other.title} · fresh root at 0:00` },
+    debriefHref: debriefHref(branchId, branch.head.index),
   };
 }

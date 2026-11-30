@@ -26,7 +26,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run gate:m7
+      - run: npm run gate:m8
         env:
           BRANCHLAB_BROWSERS: chromium
           BRANCHLAB_PARITY_BROWSERS: chromium,firefox,webkit
@@ -50,7 +50,7 @@ jobs:
             dist-shell/offline/branchlab-shell.html
             dist-shell/shell-manifest.json
           if-no-files-found: error
-      - name: Upload visual captures (M4 seven screens, M5 launcher and import, M6 war room, M7 studio and verification)
+      - name: Upload visual captures (M4 seven screens, M5 launcher and import, M6 war room, M7 studio and verification, M8 debrief and card)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

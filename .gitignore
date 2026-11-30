@@ -4,6 +4,7 @@ node_modules/
 # Build output
 dist/
 dist-shell/
+dist-portable/
 
 # Environment and secrets
 .env

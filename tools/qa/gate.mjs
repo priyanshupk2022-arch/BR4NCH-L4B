@@ -9,6 +9,9 @@ const M3 = [...M2, "validate:scenarios", "test:flagships", "test:extension"];
 const M4 = [...M3, "demo:shell", "test:visual", "test:contrast", "test:break-ui"];
 const M5 = [...M4, "test:storage", "test:daily", "test:offline", "test:packs"];
 const M6 = [...M5, "test:ops", "test:frames"];
+const M7 = [...M6, "test:talk", "test:diagnosis"];
+// M8 also names test:frames and test:break-ui; both already run in the cumulative M4/M6 steps above.
+const M8 = [...M7, "test:branch", "test:exports", "check:budget", ["bench:fork", "--", "--surface=production"]];
 const GATES = {
   m1: M1,
   m2: M2,
@@ -16,7 +19,8 @@ const GATES = {
   m4: M4,
   m5: M5,
   m6: M6,
-  m7: [...M6, "test:talk", "test:diagnosis"],
+  m7: M7,
+  m8: M8,
 };
 
 const name = process.argv[2];

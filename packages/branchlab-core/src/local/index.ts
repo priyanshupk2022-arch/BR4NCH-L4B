@@ -10,3 +10,5 @@ export { MIGRATIONS, copyValidateSwitch, dumpDigest, dumpStore, validateDump } f
 export type { DumpedRun, Migration, MigrationReport, StoreDump } from "./migrate.ts";
 export * from "./portable.ts";
 export * from "./practice.ts";
+export * from "./capsule.ts";
+export * from "./return.ts";

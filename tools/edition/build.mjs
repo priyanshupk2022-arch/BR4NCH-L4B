@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { computeBuildId, outputInventory } from "./inventory.mjs";
@@ -9,6 +9,7 @@ import { discoverScenarioSources } from "../catalogue/discover.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const dist = join(root, "dist");
+const portableDist = join(root, "dist-portable");
 
 function run(label, command, args, env = {}) {
   const result = spawnSync(command, args, { cwd: root, stdio: "inherit", env: { ...process.env, ...env } });
@@ -27,12 +28,23 @@ run("vite build", process.execPath, [join(root, "node_modules", "vite", "bin", "
   NODE_ENV: "production",
 });
 
+// Same sources, one IIFE with every dynamic import inlined, for the single offline file.
+run("vite build (portable edition)", process.execPath, [join(root, "node_modules", "vite", "bin", "vite.js"), "build", "--logLevel", "warn"], {
+  BRANCHLAB_BUILD_ID: buildId,
+  BRANCHLAB_TARGET: "portable",
+  NODE_ENV: "production",
+});
+
 run("service worker", process.execPath, [join(root, "node_modules", "vite", "bin", "vite.js"), "build", "-c", "vite.sw.config.ts", "--logLevel", "warn"], {
   NODE_ENV: "production",
 });
 
 stampIndex(dist, buildId);
-makePortable(dist);
+stampIndex(portableDist, buildId);
+const portableFile = makePortable(portableDist);
+mkdirSync(join(dist, "offline"), { recursive: true });
+copyFileSync(portableFile, join(dist, "offline", "branchlab.html"));
+rmSync(portableDist, { recursive: true, force: true });
 
 // SIL OFL notices ship beside the fonts in the site, separate from the MIT notice (06b §2).
 const fontsDir = join(root, "packages", "branchlab-core", "assets", "fonts");

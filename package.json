@@ -47,7 +47,11 @@
     "gate:m6": "node tools/qa/gate.mjs m6",
     "test:talk": "vitest run tests/talk/studio.test.ts && playwright test -c playwright.talk.config.ts tests/talk/frontier.spec.ts tests/talk/dispatch.spec.ts tests/talk/promises.spec.ts",
     "test:diagnosis": "vitest run tests/talk/diagnosis.test.ts && playwright test -c playwright.talk.config.ts tests/talk/verification.spec.ts",
-    "gate:m7": "node tools/qa/gate.mjs m7"
+    "gate:m7": "node tools/qa/gate.mjs m7",
+    "test:branch": "vitest run tests/branch/diff.test.ts tests/branch/practice.test.ts tests/branch/codecs.test.ts tests/branch/store.test.ts && playwright test -c playwright.branch.config.ts tests/branch/fork.spec.ts tests/branch/diff.spec.ts tests/branch/return.spec.ts",
+    "test:exports": "vitest run tests/branch/exports.test.ts && playwright test -c playwright.branch.config.ts tests/branch/report.spec.ts",
+    "check:budget": "node tools/qa/budget.mjs",
+    "gate:m8": "node tools/qa/gate.mjs m8"
   },
   "dependencies": {
     "react": "19.2.0",

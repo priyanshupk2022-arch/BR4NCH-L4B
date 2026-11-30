@@ -573,6 +573,9 @@ export interface TreeNodeView {
   readonly depth: number;
   readonly parentNodeId: string | null;
   readonly lastInput: string | null;
+  /** Wired runs: drawing lane, and the input in progress at a mid-wait or paid-busy tick. */
+  readonly lane?: number;
+  readonly inside?: string | null;
 }
 
 export interface DiffRowView {
@@ -592,6 +595,9 @@ export interface CompareView {
   readonly firstSignal: string;
   readonly rows: readonly DiffRowView[];
   readonly uncovered: string | null;
+  /** Wired runs: unrelated roots or starts give independent summaries and no attributed delta. */
+  readonly detached?: boolean;
+  readonly ends?: string;
 }
 
 export interface CardView {
@@ -609,6 +615,51 @@ export interface CardView {
   readonly link: string | null;
 }
 
+/** A seat-visible record a criterion rests on, with its own time (M8 wired debrief). */
+export interface FactView {
+  readonly label: string;
+  readonly tick: Ticks;
+  readonly received: Ticks | null;
+  readonly detail: string | null;
+}
+
+/** The decision behind a mark and the tree node just before it, when on the inspected path. */
+export interface DecisionLinkView {
+  readonly label: string;
+  readonly tick: Ticks;
+  readonly nodeId: string | null;
+}
+
+export interface PracticeView {
+  /** Single-run measure, e.g. "Time to restore 3:00" or "Not restored". */
+  readonly single: string;
+  /** Population mean, e.g. "Mean time to restore 3:00 · 2 restored · 1 unresolved". */
+  readonly mean: string;
+  readonly population: string;
+  readonly runs: readonly { readonly label: string; readonly value: string }[];
+  readonly responder: string;
+  readonly investigator: string;
+  readonly otherSeat: { readonly href: string; readonly label: string } | null;
+}
+
+export interface PostmortemLive {
+  readonly runId: string;
+  /** Head digest of the playing branch, for fork and export requests. */
+  readonly playingHead: string;
+  /** Tree records in chronological order (node IDs), the order of the list view. */
+  readonly chronological: readonly string[];
+  readonly lanes: number;
+  readonly criteria: Readonly<Record<string, readonly { readonly criterion: string; readonly facts: readonly FactView[]; readonly decisions: readonly DecisionLinkView[] }[]>>;
+  readonly openWork: readonly DutyView[];
+  readonly diagnosis: { readonly statement: string; readonly missing: string | null } | null;
+  readonly chronology: readonly { readonly tick: Ticks; readonly label: string }[];
+  readonly practice: PracticeView;
+  /** Selected record's identity text, e.g. "Branch B · Tick · inside wait 1 of 4 · 1:30". */
+  readonly inspecting: string;
+  readonly assessed: string;
+  readonly link: { readonly state: "none" | "ready" | "too-large"; readonly href: string | null; readonly detail: string | null };
+}
+
 export interface PostmortemView {
   readonly header: RunHeaderView;
   readonly outcome: string;
@@ -622,6 +673,8 @@ export interface PostmortemView {
   readonly compare: CompareView | null;
   readonly card: CardView;
   readonly otherSeat: string;
+  /** Wired runs only: engine-backed details, practice, exports and the live list order. */
+  readonly live?: PostmortemLive;
 }
 
 /* ---------- S6 Shared and retired ---------- */
@@ -639,6 +692,8 @@ export interface SharedView {
   readonly chronology: readonly { readonly tick: Ticks; readonly label: string }[];
   readonly sealed: boolean;
   readonly expiresOn: string | null;
+  /** Wired moments: a return offers "Attach the returned fork" instead of "Play a copy". */
+  readonly kind?: "original" | "return";
 }
 
 /* ---------- S7 Maker ---------- */
