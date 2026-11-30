@@ -14,7 +14,7 @@ import { FLOW_FIELD_UNITS } from "../../engine/model.ts";
 import type { CompiledScenario } from "../../engine/model.ts";
 import { clock, costText, count, percent } from "../../ui/format.ts";
 import type {
-  AlertCellView, ChangeView, CommandView, DutyView, MeasureView, MessageView, MitigationView, OpsVerdictView, OpsView, ReceiptRowView,
+  AlertCellView, ChangeView, ClockView, CommandView, DutyView, MeasureView, MessageView, MitigationView, OpsVerdictView, OpsView, ReceiptRowView,
   ReceiptView, RunHeaderView, Severity, TopologyEdgeView, TopologyNodeView, ValueFormat, WindowView,
 } from "../../ui/view.ts";
 import type { FeedInput, FeedState } from "./feed.ts";
@@ -572,7 +572,7 @@ function duties(ctx: Ctx): DutyView[] {
       id: d.id,
       what: humanize(label(ctx, d.id)),
       owner: d.acknowledged && def !== undefined ? label(ctx, def.owner) : null,
-      check: next === undefined ? null : commandText(next),
+      check: next === undefined ? null : commandText(next) === "" ? next.label : commandText(next),
       contactTick: d.dueTick,
       acknowledged: d.acknowledged,
     };
@@ -716,19 +716,8 @@ export function opsView(input: OpsInput): OpsView {
     return [message(ctx, rec, def)];
   });
 
-  const clk = feed.clock;
-  const busyUntil = clk.busy === null ? null : clk.tick + clk.busy.remaining;
   return {
-    header: {
-      ...header,
-      clock: {
-        tick: clk.tick,
-        horizon: clk.horizon,
-        mode: clk.terminal || clk.tick >= clk.horizon ? "ended" : clk.busy !== null ? "compulsory-busy" : "holding",
-        busyUntil,
-        busyLabel: clk.busy === null ? null : c.actions.get(clk.busy.verb)?.label ?? clk.busy.verb,
-      },
-    },
+    header: { ...header, clock: liveClock(c, feed) },
     hook: c.doc.objective,
     alert: { harm, endpoint, sample: harmScope },
     lead,
@@ -747,4 +736,58 @@ export function opsView(input: OpsInput): OpsView {
     waits: waits(ctx, change),
     unread: feed.unread.map((u) => ({ id: u.key.join("-"), label: u.label, ref: [u.key[0], u.key[1], u.key[2], u.key[3]] as const })),
   };
+}
+
+/* ---------------------------------------------------------------- shared with the other seat views (07 M7) */
+
+function lens(c: CompiledScenario, feed: FeedState): Ctx {
+  return { c, feed, start: undefined, tick: feed.clock.tick };
+}
+
+/** The held incident clock of a feed: holding between inputs, busy during a paid interval, ended at finish or H. */
+export function liveClock(c: CompiledScenario, feed: FeedState): ClockView {
+  const clk = feed.clock;
+  return {
+    tick: clk.tick,
+    horizon: clk.horizon,
+    mode: clk.terminal || clk.tick >= clk.horizon ? "ended" : clk.busy !== null ? "compulsory-busy" : "holding",
+    busyUntil: clk.busy === null ? null : clk.tick + clk.busy.remaining,
+    busyLabel: clk.busy === null ? null : c.actions.get(clk.busy.verb)?.label ?? clk.busy.verb,
+  };
+}
+
+/** One attributed incoming record (speaker, role, audience, kind, text) for a read observation. */
+export function seatMessage(c: CompiledScenario, feed: FeedState, rec: ProjectedObservation): MessageView | null {
+  const ctx = lens(c, feed);
+  const def = obsDef(ctx, rec.obs);
+  return def === undefined ? null : message(ctx, rec, def);
+}
+
+/** Readable value of a read record without its label, or null for a literal line. */
+export function readValueText(c: CompiledScenario, feed: FeedState, rec: ProjectedObservation): string | null {
+  return valueText(lens(c, feed), rec);
+}
+
+/** Open duties of the seat with acknowledged owner, next check and next contact. A contact duty reads by its audience. */
+export function openDutyViews(c: CompiledScenario, feed: FeedState): DutyView[] {
+  const ctx = lens(c, feed);
+  return duties(ctx).map((d) => {
+    const def = c.duties.find((x) => x.id === d.id);
+    return def?.kind === "contact" ? { ...d, what: `Next contact · ${label(ctx, def.recipient)}` } : d;
+  });
+}
+
+/** Readable words for a scenario identifier, e.g. `release-trigger` → "Release trigger". */
+export function humanizeId(id: string): string {
+  return humanize(id);
+}
+
+/** Section heading of a claim dimension, e.g. `impact` → "Customer impact". */
+export function dimensionHeading(dimension: Dimension): string {
+  return DIMENSION_HEADING[dimension];
+}
+
+/** Seat outcome words, e.g. `responsible-handoff` → "handed off with open work". */
+export function outcomeWords(outcome: Outcome): string {
+  return OUTCOME_WORDS[outcome];
 }

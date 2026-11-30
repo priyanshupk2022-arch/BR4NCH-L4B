@@ -38,6 +38,8 @@ export interface OpsArenaScreenProps {
   readonly feed?: "ready" | "refreshing" | "preparing";
   /** Branches of the run, export and fork controls, shown under the room. */
   readonly history?: ReactNode;
+  /** S4 incident note (shared verification part), shown before the finish review. */
+  readonly verify?: ReactNode;
 }
 
 interface Staged {
@@ -172,7 +174,7 @@ function Verdict({ view, ids }: { readonly view: OpsView; readonly ids: string }
   );
 }
 
-export function OpsArenaScreen({ view, onIntent, headingRef, status, held = null, head: headProp, notice, feed = "ready", history }: OpsArenaScreenProps) {
+export function OpsArenaScreen({ view, onIntent, headingRef, status, held = null, head: headProp, notice, feed = "ready", history, verify }: OpsArenaScreenProps) {
   const ids = useId();
   const [deck, setDeck] = useState<"investigate" | "change">("investigate");
   const [stagedRaw, setStagedRaw] = useState<Staged | null>(null);
@@ -326,6 +328,7 @@ export function OpsArenaScreen({ view, onIntent, headingRef, status, held = null
           <Receipts receipts={view.receipts} headingId={`${ids}-receipts`} />
 
           <Verdict view={view} ids={ids} />
+          {verify}
           <FinishReview view={view} head={head} held={held} onFinish={(intent) => onIntent({ kind: "finish", intent })} />
           <StatusRegion message={status} />
         </section>

@@ -307,13 +307,20 @@ export interface ClauseDraft {
   readonly claim: string;
   readonly certainty: Certainty;
   readonly evidence: string | null;
+  /** Every cited read reference (live studio); when present it supersedes `evidence`. */
+  readonly cites?: readonly string[];
 }
 
 export interface CommitmentDraft {
   readonly kind: "contact" | "outcome";
   readonly recipient: string;
   readonly dueTick: Ticks;
+  /** Live studio: population the commitment covers and, for an outcome, the claim it binds. */
+  readonly scope?: string;
+  readonly claim?: string | null;
 }
+
+export type FramingChoice = "neutral" | "blameless" | "blame";
 
 export interface DraftView {
   readonly recipients: readonly string[];
@@ -323,6 +330,12 @@ export interface DraftView {
   readonly commitments: readonly CommitmentDraft[];
   readonly owner: string;
   readonly nextAction: string;
+  /** Live studio accountability fields (04 §5 dispatch): framing, linked promises, correction, delegation. */
+  readonly framing?: FramingChoice;
+  readonly replyTo?: readonly string[];
+  readonly correction?: string | null;
+  /** Assign action whose assignee delivers this draft as an approved brief, or null to send directly. */
+  readonly delegate?: string | null;
 }
 
 export interface DeliveryView {
@@ -331,6 +344,11 @@ export interface DeliveryView {
   readonly sentTick: Ticks;
   readonly deliveredTick: Ticks;
   readonly summary: string;
+  /** Live studio: actual speaker, the final structured lines and recipients still to receive it. */
+  readonly speaker?: string;
+  readonly lines?: readonly string[];
+  readonly pending?: readonly string[];
+  readonly correction?: string | null;
 }
 
 export interface PairedReceiptView {
@@ -370,6 +388,106 @@ export interface TalkView {
   readonly delivered: readonly DeliveryView[];
   readonly openWork: readonly DutyView[];
   readonly waits: readonly { readonly ticks: Ticks; readonly label: string }[];
+  /** Present only on the wired studio: catalogue metadata and records behind the M4 fields. */
+  readonly live?: TalkLiveView;
+}
+
+/** A composer topic: one authored claim, or an open question at a dimension and scope. */
+export interface ClaimTopicView {
+  readonly id: string;
+  readonly label: string;
+  readonly dimension: string;
+  readonly scope: string;
+  readonly scopeLabel: string;
+  /** Authored claim ID, or null for an open question (sent as Unknown). */
+  readonly claim: string | null;
+}
+
+/** A read reference the lead may cite: the event key it was delivered under and its dates. */
+export interface CitableView {
+  readonly id: string;
+  readonly key: readonly [number, number, number, number];
+  readonly label: string;
+  readonly source: string;
+  readonly quality: "verified" | "report";
+  readonly observedTick: Ticks;
+  readonly receivedTick: Ticks;
+  readonly fresh: boolean;
+  /** The composer topic this record itself states (its fact and observed value), for a pin. */
+  readonly topic: string | null;
+}
+
+export type PromiseState = "pending" | "kept" | "missed" | "renegotiated";
+
+export interface PromiseRowView {
+  readonly id: string;
+  readonly kind: "contact" | "outcome" | "assignment";
+  readonly recipient: string;
+  readonly recipientId: string;
+  readonly scope: string;
+  readonly owner: string;
+  readonly dueTick: Ticks;
+  readonly state: PromiseState;
+  readonly closedTick: Ticks | null;
+  readonly sentTick: Ticks;
+  /** Whether a later dispatch can still link to it (pending, recipient reachable, due not passed). */
+  readonly linkable: boolean;
+}
+
+export interface ReactionView {
+  readonly id: string;
+  readonly tick: Ticks;
+  readonly what: string;
+  readonly change: string;
+  readonly cause: string;
+}
+
+export interface PeopleRowView {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: string;
+  readonly trustBp: number;
+  readonly confidenceBp: number;
+  readonly pressureBp: number;
+  readonly moraleBp: number;
+  readonly tickets: number;
+  readonly reactions: readonly ReactionView[];
+}
+
+/** An owner request the lead may issue for an open duty (assign action), with its availability. */
+export interface AssignableView {
+  readonly id: string;
+  readonly duty: string;
+  readonly dutyLabel: string;
+  readonly to: string;
+  readonly toLabel: string;
+  /** Liaison: the assignee can deliver a brief to these audiences; otherwise an owner request. */
+  readonly liaison: boolean;
+  readonly audiences: readonly string[];
+  readonly available: boolean;
+  readonly reason: string | null;
+  /** Current assignment state for the duty. */
+  readonly state: "unassigned" | "pending" | "acknowledged";
+}
+
+export interface TalkLiveView {
+  readonly topics: readonly ClaimTopicView[];
+  readonly citable: readonly CitableView[];
+  readonly promises: readonly PromiseRowView[];
+  readonly people: readonly PeopleRowView[];
+  readonly assignable: readonly AssignableView[];
+  /** Paid requests the lead can make (inspect or request), with cost and availability. */
+  readonly requests: readonly CommandView[];
+  /** The request that returns a current service certificate, offered beside "awaiting". */
+  readonly awaitingRequest: CommandView | null;
+  readonly unread: readonly { readonly id: string; readonly label: string; readonly ref: readonly [number, number, number, number] }[];
+  /** Finished seat statement, or null while playing. */
+  readonly verdict: string | null;
+  readonly ended: boolean;
+  /** Commitment wording: the outcome alternative and who controls it, from the catalogue. */
+  readonly outcomeText: string;
+  readonly outcomeControl: string;
+  readonly contactControl: string;
 }
 
 /* ---------- S4 Verification ---------- */
@@ -410,6 +528,13 @@ export interface VerificationView {
     readonly missing: string | null;
   } | null;
   readonly getObservation: CommandView | null;
+  /** Wired seats: event keys behind evidence IDs, finish choices and whether time has ended. */
+  readonly live?: {
+    readonly refs: readonly { readonly id: string; readonly key: readonly [number, number, number, number] }[];
+    readonly finishes: readonly OptionView[];
+    readonly ended: boolean;
+    readonly submitted: number;
+  };
 }
 
 /* ---------- S5 Postmortem ---------- */

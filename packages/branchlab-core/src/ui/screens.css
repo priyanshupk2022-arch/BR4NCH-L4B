@@ -243,6 +243,26 @@
 .talk-preview li { overflow-wrap: anywhere; }
 .talk-open { list-style: none; display: grid; gap: var(--sp-2); margin-block: var(--sp-2); }
 .talk-delivered__head { margin: 0; }
+/* M7 wired studio: due band, promises, people, citations, sent lines, inline verification. */
+/* The studio keeps its own reading anchor (focused field or first visible region) across arrivals. */
+.bl-screen.talk { overflow-anchor: none; }
+.talk-dueband { padding: var(--sp-2) var(--pad-phone); border-block-end: var(--hairline) solid var(--rule); min-inline-size: 0; overflow-wrap: anywhere; }
+.talk-dueband .talk-due { margin: 0; }
+.talk-promises, .talk-people { margin-block: var(--sp-4); min-inline-size: 0; }
+.talk-promise { display: grid; gap: var(--sp-1); min-inline-size: 0; overflow-wrap: anywhere; }
+.talk-promise .bl-button { justify-self: start; }
+.talk-people__table { inline-size: 100%; border-collapse: collapse; font-size: var(--type-label); table-layout: auto; }
+.talk-people__table caption { text-align: start; caption-side: top; padding-block-end: var(--sp-1); }
+.talk-people__table th, .talk-people__table td { text-align: start; padding: var(--sp-1) var(--sp-1); border-block-start: var(--hairline) solid var(--rule-soft); overflow-wrap: normal; word-break: normal; hyphens: auto; }
+.talk-people__table td { white-space: nowrap; }
+.talk-people__table td { font-variant-numeric: tabular-nums; }
+.talk-cite { min-inline-size: 0; }
+.talk-cite select, .talk-item select, .verify-fields select { max-inline-size: 100%; min-inline-size: 0; }
+.talk-preview--sent { margin-block: var(--sp-1) 0; }
+.talk-verdict { margin-block: var(--sp-2) var(--sp-3); }
+.talk-issues p { margin: 0 0 var(--sp-2); }
+.verify-inline { display: grid; gap: var(--sp-3); min-inline-size: 0; }
+.ops-verify { margin-block: var(--sp-4); }
 
 /* ---------- S4 Verification ---------- */
 .verify-physical { color: var(--ink-secondary); }

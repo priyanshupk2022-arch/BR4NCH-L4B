@@ -149,8 +149,9 @@ test("the portable branchlab.html plays the war room offline with zero non-file 
   await expectClock(page, "2:30");
   await page.getByLabel("Branch from an earlier decision").selectOption("4");
   await page.getByRole("button", { name: "Create branch" }).click();
-  await ready(page);
-  expect(await clock(page)).toBe("1:30");
+  // The fork opens its branch through the hash route; wait for that branch, not the prior view.
+  await expect(page.locator(".bl-hud")).toContainText("Playing Branch B");
+  await expectClock(page, "1:30");
   const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#timeline").getByRole("button", { name: "Export replay" }).click()]);
   expect(file.suggestedFilename()).toMatch(/\.branchlab-replay\.json$/);
   expect(await noPageOverflow(page)).toBe(true);

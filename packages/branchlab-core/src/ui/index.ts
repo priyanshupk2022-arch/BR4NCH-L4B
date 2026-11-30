@@ -64,3 +64,7 @@ export { BranchesPanel, CasePanel, RunDesk, RunNotice } from "./RunDesk.tsx";
 export type { RunDeskHandlers, RunDeskProps } from "./RunDesk.tsx";
 export { ImportPanel } from "./ImportPanel.tsx";
 export type { ImportPanelProps } from "./ImportPanel.tsx";
+export { DiagnosisNote } from "./verification/Diagnosis.tsx";
+export type { DiagnosisProps } from "./verification/Diagnosis.tsx";
+export { FinishControl, OpenWorkList } from "./verification/Accountability.tsx";
+export type { FinishControlProps } from "./verification/Accountability.tsx";

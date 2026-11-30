@@ -12,6 +12,8 @@
     "playwright.parity.config.ts",
     "playwright.ui.config.ts",
     "playwright.local.config.ts",
+    "playwright.ops.config.ts",
+    "playwright.talk.config.ts",
     "vite.sw.config.ts",
     "tools/**/*.ts",
     "tools/**/*.tsx",

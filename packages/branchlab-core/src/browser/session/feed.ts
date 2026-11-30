@@ -22,7 +22,8 @@ import type { Json } from "../../contracts/canonical.ts";
 import { jcs } from "../../contracts/canonical.ts";
 import type { CommandResponse, RejectionCode } from "../../contracts/command.ts";
 import type {
-  ProjectedAction, ProjectedDuty, ProjectedGroup, ProjectedObservation, ProjectedPromise, SeatProjection,
+  ProjectedAction, ProjectedAssignment, ProjectedCorrection, ProjectedDiagnosis, ProjectedDispatch, ProjectedDuty, ProjectedGroup,
+  ProjectedObservation, ProjectedPromise, ProjectedReaction, SeatProjection,
 } from "../../contracts/projection.ts";
 import type { Cursor } from "../../contracts/replay.ts";
 import type { Id, Outcome, Seat } from "../../contracts/scenario.ts";
@@ -63,10 +64,17 @@ export interface FeedState {
   readonly registers: SeatProjection["registers"];
   readonly labels: SeatProjection["labels"];
   readonly inputs: readonly FeedInput[];
+  readonly dispatches: readonly ProjectedDispatch[];
+  readonly assignments: readonly ProjectedAssignment[];
+  readonly corrections: readonly ProjectedCorrection[];
+  readonly reactions: readonly ProjectedReaction[];
+  readonly diagnoses: readonly ProjectedDiagnosis[];
 }
 
 type ListStream = Exclude<keyof FeedState, "clock">;
-export const LIST_STREAMS: readonly ListStream[] = ["read", "unread", "actions", "groups", "duties", "promises", "registers", "labels", "inputs"];
+export const LIST_STREAMS: readonly ListStream[] = [
+  "read", "unread", "actions", "groups", "duties", "promises", "registers", "labels", "inputs", "dispatches", "assignments", "corrections", "reactions", "diagnoses",
+];
 
 export type FeedChange =
   | { readonly stream: "clock"; readonly id: "clock"; readonly value: FeedClock }
@@ -99,6 +107,11 @@ function itemId(stream: ListStream, item: unknown, position: number): string {
   switch (stream) {
     case "read":
     case "unread":
+    case "dispatches":
+    case "assignments":
+    case "corrections":
+    case "reactions":
+    case "diagnoses":
       return (item as { readonly key: readonly number[] }).key.join(",");
     case "actions":
     case "groups":
@@ -133,6 +146,11 @@ export function feedState(projection: SeatProjection, inputs: readonly FeedInput
     registers: projection.registers,
     labels: projection.labels,
     inputs,
+    dispatches: projection.dispatches,
+    assignments: projection.assignments,
+    corrections: projection.corrections,
+    reactions: projection.reactions,
+    diagnoses: projection.diagnoses,
   };
 }
 
@@ -197,6 +215,11 @@ export function applyChanges(state: FeedState, changes: readonly FeedChange[]): 
     registers: list<SeatProjection["registers"][number]>("registers"),
     labels: list<SeatProjection["labels"][number]>("labels"),
     inputs: list<FeedInput>("inputs"),
+    dispatches: list<ProjectedDispatch>("dispatches"),
+    assignments: list<ProjectedAssignment>("assignments"),
+    corrections: list<ProjectedCorrection>("corrections"),
+    reactions: list<ProjectedReaction>("reactions"),
+    diagnoses: list<ProjectedDiagnosis>("diagnoses"),
   };
 }
 

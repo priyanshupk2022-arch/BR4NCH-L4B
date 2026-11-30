@@ -12,6 +12,8 @@
     "./session": "./src/browser/session/index.ts",
     "./session/views": "./src/browser/session/views.ts",
     "./session/ops": "./src/browser/session/ops.ts",
+    "./session/talk": "./src/browser/session/talk.ts",
+    "./session/verify": "./src/browser/session/verify.ts",
     "./session/files": "./src/browser/session/files.ts",
     "./offline": "./src/browser/offline.ts",
     "./ui": "./src/ui/index.ts",

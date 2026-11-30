@@ -5,7 +5,8 @@
  * waits and finish as named inputs. Without a run (static render) it lists the admitted cases.
  */
 import { actionForCommand, opsView } from "@branchlab/core/session/ops";
-import { BranchesPanel, CasePanel, Disclosure, RunNotice, ScenarioPicker, SeatFrame, clock } from "@branchlab/core/ui";
+import { noteToDiagnose, verificationView } from "@branchlab/core/session/verify";
+import { BranchesPanel, CasePanel, DiagnosisNote, Disclosure, Mark, RunNotice, ScenarioPicker, SeatFrame, clock } from "@branchlab/core/ui";
 import type { OpsView, SeatProps, SeatRun } from "@branchlab/core/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Ref } from "react";
@@ -30,6 +31,46 @@ function consequence(before: OpsView | null, after: OpsView): string | null {
   if (arrivals > 0) parts.push(`${String(arrivals)} new room message${arrivals === 1 ? "" : "s"}.`);
   if (after.verdict !== null && before.verdict === null) parts.push(`${after.verdict.statement}.`);
   return parts.length === 0 ? null : parts.join(" ");
+}
+
+/**
+ * The shared S4 incident note inside the war room. Its view is built and rendered only while the
+ * disclosure is open, so ordinary war-room updates pay nothing for it.
+ */
+function OpsVerify({ run, held, submitted }: { readonly run: SeatRun; readonly held: string | null; readonly submitted: boolean }) {
+  const [open, setOpen] = useState(false);
+  const { mirror, desk, item } = run;
+  const verify = useMemo(
+    () => (!open || mirror.state === null ? null : verificationView({ compiled: item.compiled, feed: mirror.state, header: desk.header })),
+    [open, mirror.state, item.compiled, desk.header],
+  );
+  return (
+    <details className="bl-details ops-verify" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <span className="bl-details__chev bl-details__chev--closed" aria-hidden="true">
+          <Mark kind="chevron-right" />
+        </span>
+        <span className="bl-details__chev bl-details__chev--open" aria-hidden="true">
+          <Mark kind="chevron-down" />
+        </span>
+        <span>{submitted ? "Incident note · submitted" : "Diagnose the cause · incident note for the next operator"}</span>
+      </summary>
+      <div className="bl-details__body">
+        {verify === null ? null : (
+          <DiagnosisNote
+            view={verify}
+            layout="inline"
+            head={mirror.head ?? desk.headDigest}
+            held={held ?? (verify.live?.ended === true ? "Incident time has ended for this branch" : null)}
+            onSubmit={(note) => run.issue("diagnose", noteToDiagnose(verify, note))}
+            onObservation={() => {
+              if (verify.getObservation !== null) run.issue(verify.getObservation.id, {});
+            }}
+          />
+        )}
+      </div>
+    </details>
+  );
 }
 
 function WarRoom({ run, headingRef }: { readonly run: SeatRun; readonly headingRef: Ref<HTMLHeadingElement> }) {
@@ -111,6 +152,7 @@ function WarRoom({ run, headingRef }: { readonly run: SeatRun; readonly headingR
       feed={mirror.status === "ready" ? "ready" : mirror.status === "refreshing" ? "refreshing" : "preparing"}
       notice={<RunNotice view={desk} handlers={handlers} />}
       history={<BranchesPanel view={desk} handlers={handlers} sectionId={null} />}
+      verify={<OpsVerify run={run} held={held} submitted={(mirror.state?.diagnoses.length ?? 0) > 0} />}
     />
   );
 }

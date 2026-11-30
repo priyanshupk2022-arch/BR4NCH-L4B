@@ -96,7 +96,12 @@ const WAR_ROOM: readonly (readonly [string, string, "probe" | "change" | "wait"]
 
 export async function act(page: Page, name: RegExp): Promise<void> {
   const before = await head(page);
-  if ((await page.locator(".ops-run").count()) > 0) {
+  if ((await page.locator(".talk-run").count()) > 0) {
+    // M7: the TalkTrack seat is the wired studio; its wait is the named "Wait 30s" control.
+    if (!name.test("Wait")) throw new Error(`No studio route for ${String(name)}`);
+    await expect(page.locator('.talk-run[data-feed="ready"]')).toBeVisible();
+    await page.getByRole("group", { name: "Wait" }).getByRole("button", { name: /^Wait 30s · / }).click();
+  } else if ((await page.locator(".ops-run").count()) > 0) {
     const entry = WAR_ROOM.find(([label]) => name.test(label));
     if (entry === undefined) throw new Error(`No war-room route for ${String(name)}`);
     const [, command, kind] = entry;
