@@ -2,7 +2,7 @@
 
 A box is checked only after the named evidence passed on this branch. Commands run from the repository root.
 Local evidence: `BRANCHLAB_BROWSERS=chromium BRANCHLAB_PARITY_BROWSERS=chromium npm run gate:m6` (exit 0 in 454 s, build `043b386d51fe`) on Node 22.23.4, Linux x86_64, Chromium 141 headless shell: test:unit 267, test:pages 4, test:determinism 48 plus Chromium worker parity, test:solvability 20 plus 5 admitted candidates, bench:fork (hot fork p95 2.549 ms, worst 3.614 ms), validate:scenarios, test:flagships 11, test:extension 9, demo:shell, test:visual 35, test:contrast 44, test:break-ui 12, test:storage 21 Vitest + 12 Playwright, test:daily 4 + 4, test:offline 4, test:packs 9 + 5, test:ops 15 Vitest + 26 Playwright, test:frames 2 (116 rounds in 60 s, 3,600 frames, frame p95 16.7 ms, handler p95 1.9 ms, zero long tasks). Firefox and WebKit host libraries are absent in this sandbox, so those parity browsers run only in CI.
-CI evidence: recorded after the pull request's GitHub Actions run.
+CI evidence: GitHub Actions run 46354833986 (`gate:m6`, Node 24.11.1, ubuntu-24.04, commit 739143b, build `043b386d51fe`) passed: test:unit 267, test:pages 4, test:determinism 48 plus worker parity in Chromium, Firefox and WebKit, test:solvability 20, bench:fork (hot fork p95 2.899 ms, worst 4.971 ms), test:flagships 11, test:extension 9, test:visual 35, test:contrast 44, test:break-ui 12, test:storage 21 + 12, test:daily 4 + 4, test:offline 4, test:packs 9 + 5, test:ops 15 + 26, test:frames 2 (frame p95 16.7 ms, handler p95 2.2 ms, zero long tasks). Artifacts: `branchlab-edition`, `branchlab-qa-shell`, `visual-captures`.
 
 ## A. Engine host and projection feed
 - [x] A1 `browser/session/feed.ts`: 04 §11 `initial | delta | preparing | receipt | rejected | ended`, monotonic revision with prior, replacements by (stream, item ID) and tombstones, full `initial` when a retained item moves. _R1.1, R1.3, R1.5_ Evidence: `tests/ops/war-room.test.ts` "mirrors the host exactly over a MessageChannel…", "refuses to issue while refreshing and ignores an older revision".
@@ -37,7 +37,7 @@ CI evidence: recorded after the pull request's GitHub Actions run.
 ## F. Gate and CI
 - [x] F1 `test:ops`, `test:frames`, `playwright.ops.config.ts` and cumulative `gate:m6`. _R11.1, R11.2_ Evidence: local `gate:m6` exit 0 above.
 - [x] F2 Earlier suites moved from the M5 stand-in desk to the war room's controls with the same assertions (`tests/bootstrap/pages.spec.ts` heading, `tests/ui/{shell,contrast}.spec.ts` Apply label and finish review, `tests/local/browser.ts` `act`). _R11.2_ Evidence: same gate run.
-- [ ] F3 CI runs `gate:m6` on pull requests and pushes to `main`; the Pages workflow builds with `gate:m6`. _R11.3_ Evidence: pending the GitHub Actions run of this pull request.
+- [x] F3 CI runs `gate:m6` on pull requests and pushes to `main`; the Pages workflow builds with `gate:m6`. _R11.3_ Evidence: run 46354833986 passed (see CI evidence above). The manual Pages deploy workflow also runs `gate:m6`; it was not dispatched in this milestone.
 
 ## Deferred (outside M6 scope or needing people, recorded so nothing is silently dropped)
 - [ ] Moving the session controller into a dedicated Worker and the production V2 fork bench on a 4× throttled reference device (M8/M9). M6 runs the 04 §11 protocol over a real MessageChannel with the M5 in-process engine adapter.
