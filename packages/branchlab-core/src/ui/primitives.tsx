@@ -689,6 +689,71 @@ export function Sparkline({ points, horizon, domainMax, width = 72, height = 24,
   );
 }
 
+export interface TrendPlotProps {
+  readonly points: readonly SamplePoint[];
+  /** Last incident tick to plot; the x axis is linear in ticks from 0. */
+  readonly horizon: Ticks;
+  readonly domainMax: number;
+  readonly width: number;
+  readonly height?: number;
+  /** A declared threshold drawn as an annotated 3px rule, e.g. the pool limit of the recovery test. */
+  readonly threshold?: { readonly value: number; readonly label: string } | null;
+  readonly format: ValueFormat;
+}
+
+/**
+ * Detail plot (06b §4 chart anatomy): zero-based linear axes from d3-scale, straight segments
+ * between observed samples from d3-shape, gaps for unknown windows, a dot for a solitary point,
+ * first/last time labels and at most three intermediate ticks. No smoothing, fill or dual axes.
+ * Decorative: the caption and the adjacent "View data" table carry every value.
+ */
+export function TrendPlot({ points, horizon, domainMax, width, height = 96, threshold = null, format }: TrendPlotProps) {
+  const shown = thin(points, horizon);
+  const left = 8;
+  const right = width - 8;
+  const top = 8;
+  const bottom = height - 22;
+  const span = Math.max(1, horizon);
+  const ceiling = Math.max(1, domainMax, threshold?.value ?? 0);
+  const x = scaleLinear().domain([0, span]).range([left, right]);
+  const y = scaleLinear().domain([0, ceiling]).range([bottom, top]);
+  const path =
+    line<SamplePoint>()
+      .defined((p) => p.value !== null)
+      .x((p) => x(p.tick))
+      .y((p) => y(p.value ?? 0))(shown) ?? "";
+  const ticks = x.ticks(Math.min(4, span)).filter((t) => Number.isInteger(t) && t > 0 && t < span).slice(0, 3);
+  const solitary = shown.filter((p, i) => p.value !== null && (shown[i - 1]?.value ?? null) === null && (shown[i + 1]?.value ?? null) === null);
+  return (
+    <svg className="bl-plot" width={width} height={height} viewBox={`0 0 ${String(width)} ${String(height)}`} aria-hidden="true" focusable="false">
+      <line x1={left} x2={right} y1={bottom} y2={bottom} className="bl-plot__axis" />
+      {threshold === null ? null : (
+        <g className="bl-plot__threshold">
+          <line x1={left} x2={right} y1={y(threshold.value)} y2={y(threshold.value)} strokeWidth={3} />
+          <text x={right} y={y(threshold.value) - 4} textAnchor="end">
+            {threshold.label} {formatValue(threshold.value, format)}
+          </text>
+        </g>
+      )}
+      <path d={path} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" />
+      {shown.map((p) =>
+        p.value === null ? null : <circle key={p.tick} cx={x(p.tick)} cy={y(p.value)} r={solitary.includes(p) ? 3.5 : 2.5} fill="currentColor" />,
+      )}
+      <text x={left} y={height - 6} className="bl-plot__label">
+        0:00
+      </text>
+      {ticks.map((t) => (
+        <text key={t} x={x(t)} y={height - 6} textAnchor="middle" className="bl-plot__label">
+          {clock(t)}
+        </text>
+      ))}
+      <text x={right} y={height - 6} textAnchor="end" className="bl-plot__label">
+        {clock(span)}
+      </text>
+    </svg>
+  );
+}
+
 /** Width of an element, tracked with ResizeObserver. 0 until measured. */
 export function useWidth<T extends HTMLElement>(): readonly [Ref<T>, number] {
   const ref = useRef<T>(null);

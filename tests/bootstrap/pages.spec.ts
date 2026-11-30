@@ -19,9 +19,10 @@ function watch(page: Page) {
 
 async function exerciseRoutes(page: Page, open: (hash: string) => Promise<void>) {
   // M5: a seat route records a new root and is replaced by its local run pointer, which reload resumes.
+  // M6: the OpsArena route opens the wired war room, whose heading names the paged service.
   const cases: [string, string, RegExp, RegExp | null][] = [
     ["#/", "Shoppers can’t finish checkout.", /^BranchLab · BranchLab$/, null],
-    ["#/seat/opsarena", "OpsArena", /^OpsArena · Original · Playing · BranchLab$/, /#\/run\/[A-Za-z0-9-]+\/0$/],
+    ["#/seat/opsarena", "Checkout application paged", /^OpsArena · Original · Playing · BranchLab$/, /#\/run\/[A-Za-z0-9-]+\/0$/],
     ["#/seat/talktrack", "TalkTrack", /^TalkTrack · Original · Playing · BranchLab$/, /#\/run\/[A-Za-z0-9-]+\/0$/],
     ["#/import", "Import", /^Import · BranchLab$/, null],
     ["#/s/not-a-real-capsule", "Shared link unavailable", /^Shared link unavailable · BranchLab$/, null],

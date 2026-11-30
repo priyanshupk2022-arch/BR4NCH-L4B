@@ -9,16 +9,16 @@ import type { CatalogueItem } from "@branchlab/core/catalogue";
 import { openIndexedDb } from "@branchlab/core/local";
 import { offlineStatus, offlineSupport, prepareOffline } from "@branchlab/core/offline";
 import type { OfflineState } from "@branchlab/core/offline";
-import { SessionStore, utcDateOf } from "@branchlab/core/session";
-import type { Entered, StoreSnapshot } from "@branchlab/core/session";
-import type { CommandResponse } from "@branchlab/core/engine";
+import { SessionStore, openFeedChannel, utcDateOf } from "@branchlab/core/session";
+import type { Entered, FeedChannel, HostMessage, MirrorSnapshot, StoreSnapshot } from "@branchlab/core/session";
+import type { CommandResponse, Json } from "@branchlab/core/engine";
 import { download } from "@branchlab/core/session/files";
 import { deskView, launcherView, managedRuns, primaryItem, runHref } from "@branchlab/core/session/views";
 import type { OfflineView, SeatInfo } from "@branchlab/core/session/views";
 import { ImportPanel, RunDesk, SeatFrame, Shell, StatusRegion } from "@branchlab/core/ui";
-import type { SeatModule } from "@branchlab/core/ui";
+import type { SeatModule, SeatRun as SeatRunProps } from "@branchlab/core/ui";
 import { Launcher } from "@branchlab/core/ui/screens";
-import { StrictMode, useEffect, useRef, useSyncExternalStore } from "react";
+import { StrictMode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode, Ref } from "react";
 import { createRoot } from "react-dom/client";
 import scenarioModule from "virtual:branchlab-catalogue";
@@ -197,8 +197,17 @@ async function resolve(hash: string): Promise<void> {
   }
 }
 
+/** Where focus goes when a seat workspace becomes usable after a navigation (06a §7). */
+let pendingFocus: "heading" | "task" | null = null;
+function takeFocus(): "heading" | "task" | null {
+  const f = pendingFocus;
+  pendingFocus = null;
+  return f;
+}
+
 window.addEventListener("hashchange", () => {
   navigated = true;
+  pendingFocus ??= "heading";
   void resolve(location.hash);
 });
 void resolve(location.hash);
@@ -216,6 +225,32 @@ function followHead(response: CommandResponse): void {
   if (location.hash === hash) return;
   history.replaceState(null, "", hash);
   setView({ ...view, route: parseHash(hash), requested: response.index });
+}
+
+/** A receipt on the projection channel moves the run pointer to the accepted head. */
+function followReceipt(message: Extract<HostMessage, { kind: "receipt" }>): void {
+  const hash = runHref(message.branchId, message.index);
+  if (location.hash === hash || view.branchId !== message.branchId) return;
+  history.replaceState(null, "", hash);
+  setView({ ...view, route: parseHash(hash), requested: message.index });
+}
+
+const NO_MIRROR = () => () => undefined;
+
+/** One projection channel per open branch view (04 §11 initial/delta with a revision check). */
+function useFeed(branchId: string | null): { readonly mirror: MirrorSnapshot | null; readonly issue: (verb: string, args: Json) => string | null } {
+  const [channel, setChannel] = useState<FeedChannel | null>(null);
+  useEffect(() => {
+    if (branchId === null) return undefined;
+    const opened = openFeedChannel(store.feedSource(), branchId, { newId, onReceipt: followReceipt });
+    setChannel(opened);
+    return () => {
+      opened.close();
+      setChannel(null);
+    };
+  }, [branchId]);
+  const mirror = useSyncExternalStore(channel?.mirror.subscribe ?? NO_MIRROR, () => channel?.mirror.getSnapshot() ?? null);
+  return { mirror: mirror !== null && mirror.branchId === branchId ? mirror : null, issue: (verb, args) => channel?.mirror.issue(verb, args) ?? null };
 }
 
 async function exportRun(runId: string): Promise<void> {
@@ -263,6 +298,8 @@ function LocalExits() {
 
 function SeatRun({ snapshot, current, headingRef }: { readonly snapshot: StoreSnapshot; readonly current: View; readonly headingRef: Ref<HTMLHeadingElement> }) {
   const desk = current.branchId === null ? null : deskView(snapshot, current.branchId, seatInfos, store.daily(), current.requested);
+  const runModule = seats.find((s) => s.seat === (desk === null ? undefined : snapshot.runs.get(desk.runId)?.record.start[9]));
+  const feed = useFeed(desk !== null && runModule?.workspace === true ? desk.branchId : null);
   if (desk === null) {
     if (current.error !== null) {
       return (
@@ -291,6 +328,7 @@ function SeatRun({ snapshot, current, headingRef }: { readonly snapshot: StoreSn
       const out = store.forkBefore(branchId, head, decision, requestId());
       if (out.ok) {
         navigated = true;
+        pendingFocus = "task";
         location.hash = runHref(out.branchId, out.index);
       }
     },
@@ -317,12 +355,17 @@ function SeatRun({ snapshot, current, headingRef }: { readonly snapshot: StoreSn
     },
     onExportPack: () => download(store.exportPack(snapshot.catalogue.items)),
   };
+  const live: SeatRunProps | undefined = seat.workspace === true && feed.mirror !== null
+    ? { desk, handlers, item: run.item, startId: run.record.startId, mirror: feed.mirror, issue: feed.issue, announce: snapshot.announce, takeFocus }
+    : undefined;
   return (
     <seat.Component
+      key={seat.workspace === true ? branchId : seat.id}
       headingRef={headingRef}
       buildId={buildId}
       catalogue={seatCatalogue(snapshot.catalogue, seat.seat)}
       desk={<RunDesk key={branchId} view={desk} handlers={handlers} />}
+      {...(live === undefined ? {} : { run: live })}
       onReveal={(item, startId) => store.recordExposure(item, startId)}
     />
   );
@@ -399,6 +442,15 @@ function renderRoute(snapshot: StoreSnapshot, current: View, headingRef: Ref<HTM
   }
 }
 
+/** A seat workspace renders the single polite status region of its route itself. */
+function ownsStatus(snapshot: StoreSnapshot, current: View): boolean {
+  if (current.route.kind !== "run" || current.branchId === null) return false;
+  for (const run of snapshot.runs.values()) {
+    if (run.branches.some((b) => b.branchId === current.branchId)) return seats.find((s) => s.seat === run.record.start[9])?.workspace === true;
+  }
+  return false;
+}
+
 function documentTitle(snapshot: StoreSnapshot, current: View): string {
   if (current.route.kind !== "run" || current.branchId === null) return titleFor(current.route);
   const desk = deskView(snapshot, current.branchId, seatInfos, null, null);
@@ -450,7 +502,7 @@ function App() {
   return (
     <Shell buildId={buildId} nav={nav}>
       {renderRoute(snapshot, current, headingRef)}
-      {route.kind === "landing" ? null : <StatusRegion message={snapshot.announce.text} />}
+      {route.kind === "landing" || ownsStatus(snapshot, current) ? null : <StatusRegion message={snapshot.announce.text} />}
     </Shell>
   );
 }

@@ -7,12 +7,14 @@ const M1 = ["typecheck", "lint", "test:unit", "build", "test:pages"];
 const M2 = [...M1, "test:determinism", "test:solvability", ["bench:fork", "--", "--surface=engine"]];
 const M3 = [...M2, "validate:scenarios", "test:flagships", "test:extension"];
 const M4 = [...M3, "demo:shell", "test:visual", "test:contrast", "test:break-ui"];
+const M5 = [...M4, "test:storage", "test:daily", "test:offline", "test:packs"];
 const GATES = {
   m1: M1,
   m2: M2,
   m3: M3,
   m4: M4,
-  m5: [...M4, "test:storage", "test:daily", "test:offline", "test:packs"],
+  m5: M5,
+  m6: [...M5, "test:ops", "test:frames"],
 };
 
 const name = process.argv[2];

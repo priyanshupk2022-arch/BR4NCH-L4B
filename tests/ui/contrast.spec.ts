@@ -69,7 +69,7 @@ test.describe("rendered contrast on every screen and state", () => {
       if (hash === "#/seat/opsarena") {
         await page.getByText("Reference plays · reveals a solution").click();
         await page.getByRole("button", { name: "Run checked witness" }).click();
-        await page.getByRole("button", { name: "Review finish" }).click();
+        await page.getByRole("button", { name: "Review and finish" }).click();
       }
       await page.getByText("Font licenses").click();
       expect(await auditContrast(page), hash).toEqual([]);

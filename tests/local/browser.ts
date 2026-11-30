@@ -81,9 +81,37 @@ export async function startSeat(page: Page, seat: "opsarena" | "talktrack"): Pro
   await expect(page).toHaveURL(/#\/run\/[A-Za-z0-9-]+\/0$/);
 }
 
+/**
+ * M6: the OpsArena seat is the wired war room, so a named catalogue action is taken through its
+ * own controls: a probe by its literal terminal command, a change by review then Apply, a wait by
+ * the 30 s wait. The action labels below are the scenario's own labels for those commands.
+ */
+const WAR_ROOM: readonly (readonly [string, string, "probe" | "change" | "wait"])[] = [
+  ["Order flow / 30 s", "status checkout", "probe"],
+  ["Worker and pool sample", "inspect pressure", "probe"],
+  ["Checkout log slice", "logs checkout", "probe"],
+  ["Bypass regional recommendations", "bypass recommendations", "change"],
+  ["Wait", "", "wait"],
+];
+
 export async function act(page: Page, name: RegExp): Promise<void> {
   const before = await head(page);
-  await page.getByRole("button", { name }).first().click();
+  if ((await page.locator(".ops-run").count()) > 0) {
+    const entry = WAR_ROOM.find(([label]) => name.test(label));
+    if (entry === undefined) throw new Error(`No war-room route for ${String(name)}`);
+    const [, command, kind] = entry;
+    await expect(page.locator('.ops-run[data-feed="ready"]')).toBeVisible();
+    if (kind === "wait") {
+      await page.getByRole("group", { name: "Active deck" }).getByRole("button", { name: "Change the service" }).click();
+      await page.getByRole("group", { name: "Wait" }).getByRole("button", { name: /^Wait 30s · / }).click();
+    } else {
+      await page.locator("#terminal").fill(command);
+      await page.locator("#terminal").press("Enter");
+      if (kind === "change") await page.getByRole("button", { name: new RegExp(`^Apply ${command} `) }).click();
+    }
+  } else {
+    await page.getByRole("button", { name }).first().click();
+  }
   await expect.poll(() => head(page)).not.toBe(before);
 }
 

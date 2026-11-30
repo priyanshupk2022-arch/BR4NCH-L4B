@@ -183,7 +183,8 @@ test.describe("founder walkthrough with real controls", () => {
     await page.getByRole("button", { name: "Change the service" }).click();
     const review = page.getByRole("button", { name: "Review rollback checkout" });
     await review.click();
-    const apply = page.getByRole("button", { name: "Apply rollback checkout to East checkout · +30s" });
+    // M6: Apply names the change's own target; finishing is review → Finish run.
+    const apply = page.getByRole("button", { name: "Apply rollback checkout to checkout-east · +30s" });
     await expect(apply).toBeVisible();
     await expect(page.locator(".bl-armed")).toContainText("Earliest effect");
     await expect(page.locator(".bl-hud")).toContainText("1:30");
@@ -210,6 +211,7 @@ test.describe("founder walkthrough with real controls", () => {
     await expect(page.locator(".ops-change__count")).toHaveText("2 of 2 qualifying windows");
     await expect(page.getByRole("heading", { name: "East checkout restored at 4:00" })).toBeVisible();
     await page.getByRole("button", { name: "Review and finish" }).click();
+    await page.getByRole("button", { name: "Finish run · Close the incident" }).click();
     await expect(page.locator("h1")).toHaveText("East checkout restored at 4:00 · billing audit still open");
     await expect(page.locator("h1")).toBeFocused();
     expect(problems).toEqual([]);
