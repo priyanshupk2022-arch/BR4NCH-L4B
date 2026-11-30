@@ -20,10 +20,11 @@ function watch(page: Page) {
 async function exerciseRoutes(page: Page, open: (hash: string) => Promise<void>) {
   // M5: a seat route records a new root and is replaced by its local run pointer, which reload resumes.
   // M6: the OpsArena route opens the wired war room, whose heading names the paged service.
+  // M7: the TalkTrack route opens the wired studio, whose heading names the service and the lead's job.
   const cases: [string, string, RegExp, RegExp | null][] = [
     ["#/", "Shoppers can’t finish checkout.", /^BranchLab · BranchLab$/, null],
     ["#/seat/opsarena", "Checkout application paged", /^OpsArena · Original · Playing · BranchLab$/, /#\/run\/[A-Za-z0-9-]+\/0$/],
-    ["#/seat/talktrack", "TalkTrack", /^TalkTrack · Original · Playing · BranchLab$/, /#\/run\/[A-Za-z0-9-]+\/0$/],
+    ["#/seat/talktrack", "Checkout application incident · customer updates", /^TalkTrack · Original · Playing · BranchLab$/, /#\/run\/[A-Za-z0-9-]+\/0$/],
     ["#/import", "Import", /^Import · BranchLab$/, null],
     ["#/s/not-a-real-capsule", "Shared link unavailable", /^Shared link unavailable · BranchLab$/, null],
   ];
@@ -54,7 +55,7 @@ test("route changes move focus to the heading and unknown links reach local impo
   const problems = watch(page);
   await page.goto(`${SITE}#/`);
   await page.getByRole("navigation").getByRole("link", { name: "TalkTrack" }).click();
-  await expect(page.locator("h1")).toHaveText("TalkTrack");
+  await expect(page.locator("h1")).toHaveText("Checkout application incident · customer updates");
   await expect(page.locator(".bl-desk")).toBeVisible();
   await expect(page.locator("h1")).toBeFocused();
   await page.goto(`${SITE}#/s/zzz`);

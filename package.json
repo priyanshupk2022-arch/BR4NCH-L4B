@@ -44,7 +44,10 @@
     "gate:m5": "node tools/qa/gate.mjs m5",
     "test:ops": "vitest run tests/ops && playwright test -c playwright.ops.config.ts tests/ops/commands.spec.ts tests/ops/flow.spec.ts tests/ops/mitigation.spec.ts tests/ops/focus.spec.ts",
     "test:frames": "playwright test -c playwright.ops.config.ts tests/ops/frames.spec.ts",
-    "gate:m6": "node tools/qa/gate.mjs m6"
+    "gate:m6": "node tools/qa/gate.mjs m6",
+    "test:talk": "vitest run tests/talk/studio.test.ts && playwright test -c playwright.talk.config.ts tests/talk/frontier.spec.ts tests/talk/dispatch.spec.ts tests/talk/promises.spec.ts",
+    "test:diagnosis": "vitest run tests/talk/diagnosis.test.ts && playwright test -c playwright.talk.config.ts tests/talk/verification.spec.ts",
+    "gate:m7": "node tools/qa/gate.mjs m7"
   },
   "dependencies": {
     "react": "19.2.0",

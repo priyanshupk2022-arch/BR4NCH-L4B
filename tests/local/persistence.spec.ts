@@ -59,7 +59,7 @@ test.describe("normal save and reload", () => {
     await act(page, /^Order flow \/ 30 s/);
     await saved(page);
     await page.getByRole("link", { name: /Same seed in TalkTrack/ }).click();
-    await expect(page.locator("h1")).toHaveText("TalkTrack");
+    await expect(page.locator("h1")).toHaveText("Checkout application incident · customer updates");
     await expect(page.locator(".bl-hud")).toContainText("Seed 0");
     await expect(page.locator(".bl-hud__clock")).toContainText("0:00");
     await expect(page.locator(".bl-hud")).toContainText("Playing Original");

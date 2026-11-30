@@ -5,7 +5,8 @@
  * waits and finish as named inputs. Without a run (static render) it lists the admitted cases.
  */
 import { actionForCommand, opsView } from "@branchlab/core/session/ops";
-import { BranchesPanel, CasePanel, Disclosure, RunNotice, ScenarioPicker, SeatFrame, clock } from "@branchlab/core/ui";
+import { noteToDiagnose, verificationView } from "@branchlab/core/session/verify";
+import { BranchesPanel, CasePanel, DiagnosisNote, Disclosure, RunNotice, ScenarioPicker, SeatFrame, clock } from "@branchlab/core/ui";
 import type { OpsView, SeatProps, SeatRun } from "@branchlab/core/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Ref } from "react";
@@ -38,6 +39,10 @@ function WarRoom({ run, headingRef }: { readonly run: SeatRun; readonly headingR
     () => (mirror.state === null ? null : opsView({ compiled: item.compiled, startId: run.startId, feed: mirror.state, header: desk.header })),
     [mirror.state, item.compiled, run.startId, desk.header],
   );
+  const verify = useMemo(
+    () => (mirror.state === null ? null : verificationView({ compiled: item.compiled, feed: mirror.state, header: desk.header })),
+    [mirror.state, item.compiled, desk.header],
+  );
   const previous = useRef<OpsView | null>(null);
   const [status, setStatus] = useState("");
   const lastAnnounce = useRef(run.announce.id);
@@ -64,7 +69,7 @@ function WarRoom({ run, headingRef }: { readonly run: SeatRun; readonly headingR
     if (run.announce.text !== "") setStatus(run.announce.text);
   }, [run.announce]);
 
-  if (view === null) {
+  if (view === null || verify === null) {
     return (
       <SeatFrame title="OpsArena" role="Technical SRE incident war room" headingRef={headingRef}>
         <p>{mirror.status === "ended" ? mirror.ended ?? "This branch is not open in this tab." : "Loading war room · reading the seat projection"}</p>
@@ -111,6 +116,20 @@ function WarRoom({ run, headingRef }: { readonly run: SeatRun; readonly headingR
       feed={mirror.status === "ready" ? "ready" : mirror.status === "refreshing" ? "refreshing" : "preparing"}
       notice={<RunNotice view={desk} handlers={handlers} />}
       history={<BranchesPanel view={desk} handlers={handlers} sectionId={null} />}
+      verify={
+        <Disclosure summary={verify.verdict === null ? "Diagnose the cause · incident note for the next operator" : "Incident note · submitted"} className="ops-verify">
+          <DiagnosisNote
+            view={verify}
+            layout="inline"
+            head={mirror.head ?? desk.headDigest}
+            held={held ?? (verify.live?.ended === true ? "Incident time has ended for this branch" : null)}
+            onSubmit={(note) => run.issue("diagnose", noteToDiagnose(verify, note))}
+            onObservation={() => {
+              if (verify.getObservation !== null) run.issue(verify.getObservation.id, {});
+            }}
+          />
+        </Disclosure>
+      }
     />
   );
 }
