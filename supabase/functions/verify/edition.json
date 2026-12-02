@@ -1,0 +1,14 @@
+{
+  "format": "branchlab-verifier-edition",
+  "version": 1,
+  "files": [
+    "../../../scenarios/checkout-meltdown.scenario.json",
+    "../../../scenarios/customer-stakeholder-crisis.scenario.json"
+  ],
+  "contentHashes": [
+    "86e678a8140f9b7ae9289f3f212b1e7c284f4be46a1bd6794bff05c913b81d27",
+    "9eeef993aae6398556ef410882c771e318fe4cc41ce7ad722a9f3e9c9c716e8f"
+  ],
+  "reviewed": false,
+  "label": "unreviewed · no official cohort"
+}

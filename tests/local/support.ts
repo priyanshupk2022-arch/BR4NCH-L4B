@@ -43,6 +43,7 @@ export function deps(open: () => Promise<LocalStore>, overrides: Partial<Session
     newId,
     openDevice: open,
     yieldToHost: () => Promise.resolve(),
+    yieldForDisk: () => Promise.resolve(),
     ...overrides,
   };
 }

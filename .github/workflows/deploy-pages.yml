@@ -14,7 +14,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,7 +25,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run gate:m8
+      - name: Install Deno 2.5.6 for the Edge verifier runtime
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/deno.zip" https://github.com/denoland/deno/releases/download/v2.5.6/deno-x86_64-unknown-linux-gnu.zip
+          echo "fd4f6abc1b6a134fa9a4dba56519f1631f44c88e04e4e3e9a8ff5975dfa66e1a  $RUNNER_TEMP/deno.zip" | sha256sum -c -
+          unzip -q -o "$RUNNER_TEMP/deno.zip" -d "$RUNNER_TEMP/deno"
+          echo "BRANCHLAB_DENO=$RUNNER_TEMP/deno/deno" >> "$GITHUB_ENV"
+      - name: Locate the PostgreSQL server binaries
+        run: |
+          bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
+          test -x "$bin/initdb" && test -x "$bin/postgres"
+          echo "BRANCHLAB_PG_BIN=$bin" >> "$GITHUB_ENV"
+      # The published artifact is the default build: every optional adapter unconfigured.
+      - run: npm run gate:m9
         env:
           BRANCHLAB_BROWSERS: chromium
           BRANCHLAB_PARITY_BROWSERS: chromium

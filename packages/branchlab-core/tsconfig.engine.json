@@ -1,5 +1,16 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "lib": ["ES2023"], "jsx": "preserve", "types": [] },
-  "include": ["src/engine", "src/contracts", "src/content"]
+  "compilerOptions": {
+    "lib": [
+      "ES2023"
+    ],
+    "jsx": "preserve",
+    "types": []
+  },
+  "include": [
+    "src/engine",
+    "src/contracts",
+    "src/content",
+    "src/cloud"
+  ]
 }

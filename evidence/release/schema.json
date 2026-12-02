@@ -1,0 +1,7 @@
+{
+  "$comment": "Release evidence record (07 M9 'evidence/release/ for build-bound human sign-offs'). Validated by tests/release/evidence.test.ts and tools/qa/release.mjs.",
+  "required": ["observation", "commit", "buildId", "date", "role", "outcome", "runs"],
+  "observations": ["first-use-ops", "first-use-talk", "practitioner-review", "outside-contributor", "founder-screens", "screen-reader", "live-byok"],
+  "outcomes": ["pass", "fail"],
+  "run": { "required": ["trial", "seat", "result"], "results": ["pass", "fail", "timeout", "assisted"] }
+}

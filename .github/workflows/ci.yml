@@ -15,7 +15,7 @@ concurrency:
 jobs:
   gate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,7 +26,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run gate:m8
+      # test:cloud runs the Edge functions under the actual Deno runtime (pinned, checksum-verified)
+      # against the runner's preinstalled PostgreSQL server binaries. No secret or live project is used.
+      - name: Install Deno 2.5.6 for the Edge verifier runtime
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/deno.zip" https://github.com/denoland/deno/releases/download/v2.5.6/deno-x86_64-unknown-linux-gnu.zip
+          echo "fd4f6abc1b6a134fa9a4dba56519f1631f44c88e04e4e3e9a8ff5975dfa66e1a  $RUNNER_TEMP/deno.zip" | sha256sum -c -
+          unzip -q -o "$RUNNER_TEMP/deno.zip" -d "$RUNNER_TEMP/deno"
+          echo "BRANCHLAB_DENO=$RUNNER_TEMP/deno/deno" >> "$GITHUB_ENV"
+      - name: Locate the PostgreSQL server binaries
+        run: |
+          bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
+          test -x "$bin/initdb" && test -x "$bin/postgres"
+          echo "BRANCHLAB_PG_BIN=$bin" >> "$GITHUB_ENV"
+      - run: npm run gate:m9
         env:
           BRANCHLAB_BROWSERS: chromium
           BRANCHLAB_PARITY_BROWSERS: chromium,firefox,webkit
@@ -40,6 +53,7 @@ jobs:
           path: |
             dist/offline/branchlab.html
             dist/edition-manifest.json
+            dist/archive-manifest.json
             dist/licenses/
           if-no-files-found: error
       - name: Upload the M4 QA shell portable test edition (visual fixtures, not a release)
@@ -50,7 +64,7 @@ jobs:
             dist-shell/offline/branchlab-shell.html
             dist-shell/shell-manifest.json
           if-no-files-found: error
-      - name: Upload visual captures (M4 seven screens, M5 launcher and import, M6 war room, M7 studio and verification, M8 debrief and card)
+      - name: Upload visual captures (M4 seven screens, M5 launcher and import, M6 war room, M7 studio and verification, M8 debrief and card, M9 Maker and hosted panels)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

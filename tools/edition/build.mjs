@@ -4,6 +4,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { computeBuildId, outputInventory } from "./inventory.mjs";
 import { makePortable, stampIndex } from "./portable.mjs";
+import { writeArchive } from "./archive.mjs";
+import { ENGINE_VERSION, RULES_DIGEST } from "../../packages/branchlab-core/src/engine/rules.ts";
 import { compileCatalogue } from "../../packages/branchlab-core/src/content/catalogue.ts";
 import { discoverScenarioSources } from "../catalogue/discover.ts";
 
@@ -50,6 +52,9 @@ rmSync(portableDist, { recursive: true, force: true });
 const fontsDir = join(root, "packages", "branchlab-core", "assets", "fonts");
 mkdirSync(join(dist, "licenses"), { recursive: true });
 for (const notice of ["OFL-SourceSans3.md", "OFL-IBMPlexMono.txt"]) copyFileSync(join(fontsDir, notice), join(dist, "licenses", notice));
+// The MIT license of BranchLab's code and original content, and the third-party notices.
+copyFileSync(join(root, "LICENSE"), join(dist, "licenses", "LICENSE.txt"));
+copyFileSync(join(root, "THIRD-PARTY-NOTICES.md"), join(dist, "licenses", "THIRD-PARTY-NOTICES.md"));
 
 // The bundle's catalogue was admitted by the Vite plugin; record the exact discovered identities here.
 const scenariosDir = process.env.BRANCHLAB_SCENARIOS_DIR ?? join(root, "scenarios");
@@ -70,4 +75,6 @@ const manifest = {
   files: outputInventory(dist, ["edition-manifest.json"]),
 };
 writeFileSync(join(dist, "edition-manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+// Compatibility archive inventory and budget (03 §6): fails the build one byte over 64 MiB.
+writeArchive(dist, manifest, { engineVersion: ENGINE_VERSION, rulesDigest: RULES_DIGEST });
 console.log(`build ${buildId}: ${manifest.files.length} files, dist/offline/branchlab.html ready.`);

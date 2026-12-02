@@ -69,4 +69,8 @@ export type { DiagnosisProps } from "./verification/Diagnosis.tsx";
 export { FinishControl, OpenWorkList } from "./verification/Accountability.tsx";
 export type { FinishControlProps } from "./verification/Accountability.tsx";
 export { ForkBar } from "./postmortem/ForkBar.tsx";
+export { Community } from "./postmortem/Community.tsx";
+export type { CommunityView } from "./postmortem/Community.tsx";
+export { HostedShare } from "./postmortem/HostedShare.tsx";
+export type { HostedShareView } from "./postmortem/HostedShare.tsx";
 export type { ForkBarView } from "./postmortem/ForkBar.tsx";

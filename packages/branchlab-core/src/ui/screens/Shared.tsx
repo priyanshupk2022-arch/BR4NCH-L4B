@@ -14,7 +14,8 @@ export type SharedIntent =
   | { readonly kind: "play-copy" }
   | { readonly kind: "import" }
   | { readonly kind: "fresh-start" }
-  | { readonly kind: "reveal" };
+  | { readonly kind: "reveal" }
+  | { readonly kind: "retry" };
 
 export interface SharedProps {
   readonly view: SharedView;
@@ -39,6 +40,18 @@ export function Shared({ view, onIntent, headingRef, status, seatLinks }: Shared
         <p className="shared-banner">
           <StateLabel state="save-missing-or-expired" word="Link missing or expired">
             · {view.reason ?? "the hosted record is no longer available"}
+          </StateLabel>
+        </p>
+      ) : view.state === "loading" ? (
+        <p className="shared-banner">
+          <StateLabel state="save-pending" word="Reading summary · checking share">
+            · import and both local seats stay available
+          </StateLabel>
+        </p>
+      ) : view.state === "service-unavailable" ? (
+        <p className="shared-banner">
+          <StateLabel state="save-service-unavailable" word={view.reason ?? "Share service unavailable"}>
+            · the summary above came with the link
           </StateLabel>
         </p>
       ) : null}
@@ -96,12 +109,17 @@ export function Shared({ view, onIntent, headingRef, status, seatLinks }: Shared
                 : "Your copy gets its own branch. The sender’s original is never changed."}
             </p>
           </>
-        ) : view.state === "expired-summary" ? (
+        ) : view.state === "expired-summary" || view.state === "loading" || view.state === "service-unavailable" ? (
           <>
             <button type="button" className="bl-button shared-primary" onClick={() => onIntent({ kind: "import" })}>
               Import replay
             </button>
-            <p className="bl-meta">The summary above came with the link. Play needs the replay file.</p>
+            {view.state === "service-unavailable" ? (
+              <button type="button" className="bl-button bl-button--quiet" onClick={() => onIntent({ kind: "retry" })}>
+                Retry reading the hosted record
+              </button>
+            ) : null}
+            <p className="bl-meta">The summary above came with the link. Play needs the shared record or the replay file.</p>
           </>
         ) : (
           <>

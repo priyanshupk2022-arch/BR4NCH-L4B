@@ -1,0 +1,43 @@
+# BranchLab optional gateway (03 §5, 07 M9 "Optional hosting later"). Supabase Free project.
+# Only the Edge Functions are a public surface; the data schemas are not exposed through the API.
+project_id = "branchlab"
+
+[api]
+enabled = true
+# `branchlab` and `branchlab_api` are deliberately absent: no PostgREST access to them.
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 1
+
+[db]
+major_version = 16
+
+[realtime]
+# No relation is published; the migration also drops any accidental publication.
+enabled = false
+
+[storage]
+enabled = false
+
+[auth]
+# Accountless: no sign-up, no sessions. Each function checks its own capability and budget.
+enabled = false
+
+[edge_runtime]
+enabled = true
+policy = "per_worker"
+
+# Platform user-JWT verification is disabled only for these three functions, which enforce
+# their own origin, installation-secret, capability and budget checks (03 §5).
+[functions.share]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.benchmark]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.verify]
+verify_jwt = false
+import_map = "./functions/deno.json"
+static_files = ["./functions/verify/edition.json", "../scenarios/*.scenario.json"]

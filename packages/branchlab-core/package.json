@@ -25,7 +25,10 @@
     "./ui/tokens.css": "./src/ui/tokens.css",
     "./ui/fonts.css": "./src/ui/fonts.css",
     "./ui/base.css": "./src/ui/base.css",
-    "./ui/screens.css": "./src/ui/screens.css"
+    "./ui/screens.css": "./src/ui/screens.css",
+    "./cloud": "./src/cloud/index.ts",
+    "./adapters": "./src/adapters/index.ts",
+    "./workers/admission": "./src/browser/workers/admission.ts"
   },
   "dependencies": {
     "d3-scale": "4.0.2",

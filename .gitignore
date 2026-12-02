@@ -5,6 +5,7 @@ node_modules/
 dist/
 dist-shell/
 dist-portable/
+dist-hosted/
 
 # Environment and secrets
 .env

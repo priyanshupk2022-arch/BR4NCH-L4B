@@ -33,7 +33,7 @@ const FORBIDDEN_ENGINE_IMPORTS = [
 ];
 
 export default tseslint.config(
-  { ignores: ["dist/**", "dist-shell/**", "node_modules/**", "coverage/**", "playwright-report/**", "test-results/**"] },
+  { ignores: ["dist/**", "dist-shell/**", "dist-hosted/**", "node_modules/**", "coverage/**", "playwright-report/**", "test-results/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -49,7 +49,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["packages/branchlab-core/src/{engine,contracts,content}/**/*.ts"],
+    files: ["packages/branchlab-core/src/{engine,contracts,content,cloud}/**/*.ts"],
     rules: {
       "no-restricted-imports": ["error", { patterns: FORBIDDEN_ENGINE_IMPORTS }],
       "no-restricted-globals": ["error", ...BROWSER_GLOBALS],

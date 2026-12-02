@@ -3,9 +3,11 @@
  * (`debriefOf`), maps it with `postmortemView` and routes every intent through the one gateway
  * or a local export. The shared reader decodes a `#/r/` moment or a `#/p/` capsule, verifies by
  * replay before offering Play a copy, and always keeps import and both local seats in reach.
- * Nothing here makes a network request: exports are Blob downloads written on this device.
+ * Exports are Blob downloads written on this device. The only network requests are the opt-in
+ * hosted share and Daily comparison (07 M9), each behind an explicit review and confirm, and a
+ * hosted link a person opened; with no service configured nothing here touches the network.
  */
-import { capsuleBytes, fromBase64url, momentFromLink, momentLink, readCapsule, CapsuleError, PortableError } from "@branchlab/core/local";
+import { capsuleBytes, decodeMoment, fromBase64url, momentFromLink, momentLink, readCapsule, CapsuleError, PortableError } from "@branchlab/core/local";
 import type { Capsule } from "@branchlab/core/local";
 import { debriefOf } from "@branchlab/core/session/debrief";
 import { cardView, postmortemView, reportDoc, sharedView } from "@branchlab/core/session/postmortem";
@@ -19,6 +21,9 @@ import { ForkBar } from "@branchlab/core/ui";
 import type { ForkBarView, PostmortemLive, RunHeaderView } from "@branchlab/core/ui";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Ref } from "react";
+import { useHostedPanels } from "./hosted.tsx";
+import { parseHostedPayload } from "@branchlab/core/adapters";
+import { hostedParents, shares, untilOf } from "./services.ts";
 
 export interface DebriefRouteProps {
   readonly store: SessionStore;
@@ -59,6 +64,23 @@ function forkBarView(snapshot: StoreSnapshot, runId: string, branchId: string, s
     from: b.parent === null ? "root" : `from ${b.parent.name}, before decision ${String(b.parent.cursor[0] + 1)}`,
     input,
   };
+}
+
+/**
+ * The address bar follows Playing one task after the fork or input is applied. A synchronous
+ * history write in the click task costs about a millisecond in Chromium and sits in front of the
+ * new branch's usable control (V2). The latest href wins if two writes queue before the task runs.
+ */
+let pendingHref: string | null = null;
+function replaceUrlAfterInput(href: string): void {
+  const queued = pendingHref !== null;
+  pendingHref = href;
+  if (queued) return;
+  setTimeout(() => {
+    const next = pendingHref;
+    pendingHref = null;
+    if (next !== null) history.replaceState(null, "", next);
+  }, 0);
 }
 
 export function DebriefRoute({ store, snapshot, desk, headingRef, pageUrl, newId, navigate, headerOf }: DebriefRouteProps) {
@@ -127,7 +149,7 @@ export function DebriefRoute({ store, snapshot, desk, headingRef, pageUrl, newId
         setNodeId(null);
         setChosen(null);
         setLink(NO_LINK);
-        history.replaceState(null, "", debriefHref(out.branchId, out.index));
+        replaceUrlAfterInput(debriefHref(out.branchId, out.index));
         return;
       }
       case "rename": {
@@ -197,18 +219,39 @@ export function DebriefRoute({ store, snapshot, desk, headingRef, pageUrl, newId
     const b = snapshot.runs.get(desk.runId)?.branches.find((x) => x.branchId === playing);
     if (b === undefined) return;
     const out = store.issue(playing, b.head.digest, "wait", { ticks: 1 }, newId());
-    if (out.ok && out.kind === "input") history.replaceState(null, "", debriefHref(playing, out.index));
+    if (out.ok && out.kind === "input") replaceUrlAfterInput(debriefHref(playing, out.index));
   }, [playing, snapshot, desk.runId, store, newId]);
+  const runBranches = run?.branches ?? [];
+  const playingBranch = runBranches.find((b) => b.branchId === branchId);
+  const panels = useHostedPanels(store, {
+    runId: desk.runId,
+    branchId: data?.selected.branchId ?? branchId,
+    cursor: data?.selected.cursor ?? [0, 0],
+    returnBranchId: playingBranch?.parent !== null && playingBranch?.parent !== undefined && hostedParents.has(desk.runId) ? branchId : null,
+    rootBranchId: runBranches.find((b) => b.parent === null)?.branchId ?? null,
+    dailyDate: data?.dailyDate ?? null,
+    seat: data?.seat ?? "ops",
+    hasSibling: runBranches.length > 1,
+  }, pageUrl, newId, () => latest.current({ kind: "export-replay" }), setStatus);
   if (view === null || data === null) return <p className="bl-alert">This branch is not open in this tab.</p>;
   return (
     <div className="bl-desk pm-run" data-branch={branchId} data-node={data.selected.nodeId} data-assessed={assessed}>
       {bar === null ? null : <ForkBar view={bar} onInput={onInput} onContinue={(href) => navigate(href, "task")} />}
-      <StablePostmortem view={view} onIntent={onIntent} headingRef={headingRef} status={status} />
+      <StablePostmortem view={view} onIntent={onIntent} headingRef={headingRef} status={status} community={panels.community} hostedShare={panels.share} />
     </div>
   );
 }
 
 // ---------------------------------------------------------------- S6
+
+function decodeRoot(bytes: Uint8Array): string | null {
+  try {
+    return decodeMoment(bytes).rootId;
+  } catch (error) {
+    if (error instanceof PortableError) return null;
+    throw error;
+  }
+}
 
 export interface SharedRouteProps {
   readonly store: SessionStore;
@@ -224,10 +267,21 @@ type Reading =
   | { readonly kind: "capsule"; readonly capsule: Capsule }
   | { readonly kind: "error"; readonly reason: string };
 
+function verified(store: SessionStore, bytes: Uint8Array): Reading {
+  const r = store.readMoment(bytes);
+  if ("error" in r) return { kind: "error", reason: r.error };
+  return {
+    kind: "moment", bytes, capsule: r.moment.capsule, ok: r.verified.ok, reason: r.verified.ok ? null : r.verified.reason, missing: r.verified.ok ? null : r.verified.missing,
+    momentKind: r.moment.kind, chronology: r.chronology,
+  };
+}
+
 function read(store: SessionStore, prefix: "s" | "r" | "p", payload: string): Reading {
   try {
     if (prefix === "p") return { kind: "capsule", capsule: readCapsule(fromBase64url(payload, "link")) };
-    if (prefix === "s") return { kind: "error", reason: "Hosted shares are not connected in this edition, so this link cannot be fetched. Ask the sender for the replay file or an inline link." };
+    const hosted = prefix === "s" || payload.includes("/") ? parseHostedPayload(payload) : null;
+    if (hosted !== null) return { kind: "capsule", capsule: readCapsule(fromBase64url(hosted.capsule, "link")) };
+    if (prefix === "s") return { kind: "error", reason: "This hosted link is damaged: it needs a read capability and the sender’s summary." };
     const bytes = momentFromLink(payload);
     const r = store.readMoment(bytes);
     if ("error" in r) return { kind: "error", reason: r.error };
@@ -241,9 +295,43 @@ function read(store: SessionStore, prefix: "s" | "r" | "p", payload: string): Re
   }
 }
 
+type Hosted = { readonly state: "loading" } | { readonly state: "done"; readonly reading: Reading } | { readonly state: "missing"; readonly reason: string } | { readonly state: "unavailable"; readonly reason: string };
+
 export function SharedRoute({ store, prefix, payload, headingRef, seatLinks, navigate }: SharedRouteProps) {
-  const reading = useMemo(() => read(store, prefix, payload), [store, prefix, payload]);
+  const linked = useMemo(() => read(store, prefix, payload), [store, prefix, payload]);
+  const capability = prefix === "s" || payload.includes("/") ? parseHostedPayload(payload)?.capability ?? null : null;
+  const [hosted, setHosted] = useState<Hosted | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState("");
+  // A hosted record is read once because a person opened its link; retries are manual only.
+  useEffect(() => {
+    if (capability === null || linked.kind === "error") return;
+    if (!shares.breaker.configured) {
+      setHosted({ state: "unavailable", reason: "Hosted sharing is not configured in this edition" });
+      return;
+    }
+    let live = true;
+    setHosted({ state: "loading" });
+    void shares.read(capability, true).then((out) => {
+      if (!live) return;
+      if (out.kind === "ok") {
+        const reading = verified(store, out.value.momentBytes);
+        if (reading.kind === "moment" && reading.momentKind === "original") {
+          const root = decodeRoot(out.value.momentBytes);
+          if (root !== null) hostedParents.set(root, capability);
+        }
+        setHosted({ state: "done", reading });
+      } else if (out.kind === "content") setHosted({ state: "missing", reason: out.code === "missing" ? "the hosted record is missing or expired" : out.message });
+      else if (out.kind === "limited") setHosted({ state: "unavailable", reason: `Limit reached · retry after ${untilOf(out.until)}` });
+      else if (out.kind === "refused" && (out.view.kind === "unavailable" || out.view.kind === "limited")) setHosted({ state: "unavailable", reason: `Share service unavailable · retry after ${untilOf(out.view.until)}` });
+      else if (out.kind === "unavailable") setHosted({ state: "unavailable", reason: out.message });
+      else setHosted({ state: "unavailable", reason: "Share service unavailable" });
+    });
+    return () => {
+      live = false;
+    };
+  }, [store, capability, linked.kind, attempt]);
+  const reading: Reading = hosted?.state === "done" ? hosted.reading : linked;
   if (reading.kind === "error") {
     return (
       <section className="bl-sheet" aria-labelledby="page-title">
@@ -266,7 +354,13 @@ export function SharedRoute({ store, prefix, payload, headingRef, seatLinks, nav
     );
   }
   const capsule = reading.capsule;
-  const view = reading.kind === "capsule"
+  const view = reading.kind === "capsule" && capability !== null
+    ? sharedView({
+      capsule, kind: null, chronology: [], provenance: "carried in this hosted link",
+      state: hosted === null || hosted.state === "loading" ? "loading" : hosted.state === "missing" ? "expired-summary" : "service-unavailable",
+      reason: hosted?.state === "missing" || hosted?.state === "unavailable" ? hosted.reason : null,
+    })
+    : reading.kind === "capsule"
     ? sharedView({ capsule, state: "expired-summary", kind: null, reason: "this link carries only the sender’s summary, not the decisions", chronology: [], provenance: "carried in this link" })
     : sharedView({
       capsule, state: reading.ok ? "verified" : "retired", kind: reading.momentKind, reason: reading.reason, chronology: reading.chronology,
@@ -289,6 +383,9 @@ export function SharedRoute({ store, prefix, payload, headingRef, seatLinks, nav
         navigate(capsule.target, "heading");
         return;
       case "reveal":
+        return;
+      case "retry":
+        setAttempt((n) => n + 1);
         return;
     }
   };

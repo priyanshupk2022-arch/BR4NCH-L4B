@@ -14,12 +14,20 @@
     "playwright.local.config.ts",
     "playwright.ops.config.ts",
     "playwright.talk.config.ts",
+    "playwright.e2e.config.ts",
+    "playwright.maker.config.ts",
+    "playwright.release.config.ts",
     "vite.sw.config.ts",
     "tools/**/*.ts",
     "tools/**/*.tsx",
     "tests/**/*.ts",
     "tests/**/*.tsx",
     "tools/edition/env.d.ts",
-    "fixtures/ui/**/*.ts"
+    "fixtures/ui/**/*.ts",
+    "supabase/functions/_shared/pg.ts",
+    "supabase/functions/_shared/gateway.ts"
+  ],
+  "exclude": [
+    "tests/parity-edge/deno-main.ts"
   ]
 }

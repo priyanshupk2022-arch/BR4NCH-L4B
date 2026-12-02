@@ -1,0 +1,10 @@
+{
+  "imports": {
+    "fflate": "npm:fflate@0.8.2"
+  },
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true
+  }
+}

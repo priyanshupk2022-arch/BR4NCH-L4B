@@ -323,7 +323,11 @@
 .pm-lanes__node rect { fill: var(--ink); stroke: none; }
 .pm-lanes__ring { stroke: var(--focus); stroke-width: 2; }
 .pm-link { overflow-wrap: anywhere; }
-.pm-forkbar { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--pad-phone); background: var(--selection); box-shadow: inset var(--focus-line) 0 0 var(--ink); margin-block-end: var(--sp-3); }
+.pm-forkbar { contain: layout style; display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--pad-phone); background: var(--selection); box-shadow: inset var(--focus-line) 0 0 var(--ink); margin-block-end: var(--sp-3); }
+.pm-hosted, .pm-community { margin-block-start: var(--sp-3); }
+.pm-community h2 { margin-block: var(--sp-3) var(--sp-2); }
+.pm-community__cohort { overflow-wrap: anywhere; }
+.pm-community__replay { max-block-size: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--sp-2) 0; }
 .pm-forkbar__who { margin: 0; overflow-wrap: anywhere; }
 .pm-forkbar__actions { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
 .pm-card__title { margin-block-start: var(--sp-6); }

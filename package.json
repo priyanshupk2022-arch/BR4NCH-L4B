@@ -51,7 +51,15 @@
     "test:branch": "vitest run tests/branch/diff.test.ts tests/branch/practice.test.ts tests/branch/codecs.test.ts tests/branch/store.test.ts && playwright test -c playwright.branch.config.ts tests/branch/fork.spec.ts tests/branch/diff.spec.ts tests/branch/return.spec.ts",
     "test:exports": "vitest run tests/branch/exports.test.ts && playwright test -c playwright.branch.config.ts tests/branch/report.spec.ts",
     "check:budget": "node tools/qa/budget.mjs",
-    "gate:m8": "node tools/qa/gate.mjs m8"
+    "gate:m8": "node tools/qa/gate.mjs m8",
+    "test:cloud": "node tools/qa/cloud.mjs",
+    "test:maker": "vitest run tests/maker && playwright test -c playwright.maker.config.ts",
+    "test:compat": "vitest run tests/release/compat.test.ts && playwright test -c playwright.release.config.ts tests/release/compat.spec.ts",
+    "test:e2e": "playwright test -c playwright.e2e.config.ts tests/e2e/hosted.spec.ts",
+    "test:first-use": "vitest run tests/release/evidence.test.ts && playwright test -c playwright.release.config.ts tests/release/first-use.spec.ts",
+    "test:ac": "node tools/qa/ac.mjs",
+    "check:release": "node tools/qa/release.mjs",
+    "gate:m9": "node tools/qa/gate.mjs m9"
   },
   "dependencies": {
     "react": "19.2.0",
