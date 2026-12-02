@@ -34,7 +34,8 @@ export function ForkBar({ view, onInput, onContinue }: ForkBarProps) {
   useLayoutEffect(() => {
     if (focused.current === view.branchId) return;
     focused.current = view.branchId;
-    (view.input.available ? input.current : seat.current)?.focus();
+    // preventScroll keeps the reader's position during a fork. The bar sits above the debrief, so a fork from lower down leaves it off screen until the reader scrolls up.
+    (view.input.available ? input.current : seat.current)?.focus({ preventScroll: true });
   }, [view.branchId, view.input.available]);
   return (
     <section className="pm-forkbar" aria-label={`Playing ${view.name}`}>

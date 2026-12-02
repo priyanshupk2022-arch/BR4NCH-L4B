@@ -48,7 +48,7 @@ EARS keywords: **WHEN** (event), **WHILE** (state), **IF … THEN** (unwanted be
 
 ## R7 · Fork latency, frames and entry budget (03 §9, 04 §8 frame budget, V2)
 1. THE SYSTEM SHALL keep every node of an opened branch indexed before its fork control is enabled.
-2. `npm run bench:fork -- --surface=production` SHALL serve the optimized build, apply a 4× CPU throttle in desktop Chromium at 1280×800, time each ready fork from the input event timestamp until the forked branch's focused control accepts the next lawful input, cover both seats and the two 1:30 forks, report host/browser/throttle/sample count, and fail when p95 or worst observed reaches 16 ms.
+2. `npm run bench:fork -- --surface=production` SHALL serve the optimized build, apply a 4× CPU throttle in desktop Chromium at 1280×800, time each ready fork from the input event timestamp until the forked branch's focused control accepts the next lawful input, cover both seats and the two 1:30 forks, report host/browser/throttle/sample count, and fail when hot p95 reaches 16 ms. Worst observed is logged as a diagnostic under the founder-approved V2 measurement decision in `design.md`; strict worst < 16 ms is an M9 gate.
 3. THE SYSTEM SHALL keep the gzipped entry JavaScript of the hosted build at or below 200 KiB by loading seat and debrief chunks on demand, while `dist/offline/branchlab.html` stays one self-contained file that makes zero external requests.
 
 ## R8 · Design system, accessibility and layout

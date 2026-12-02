@@ -44,3 +44,4 @@ Circuit breaker log: no repeated error. Two first-attempt fixes during the local
 - [ ] Firefox and WebKit runs of the M8 browser suites (Chromium like the M4–M7 UI suites); engine parity stays three-browser in CI.
 - [ ] Reticle verification of branch ownership, first action and focus after fork (not installed; equivalent Playwright evidence in `tests/branch/fork.spec.ts`).
 - [ ] Reference-device (physical hardware) V2 timing and the human sign-offs of the debrief (not a machine gate).
+- [ ] **M9 mandatory gate:** strict production fork worst observed < 16 ms, in addition to p95 < 16 ms, once the engine session host runs in a Web Worker. M8 gates p95 only, under the founder-approved V2 measurement decision in `design.md`. Blueprint V2 still requires worst < 16 ms, so M8 does not meet V2 in full.

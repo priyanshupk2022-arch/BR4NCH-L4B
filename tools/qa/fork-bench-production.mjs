@@ -11,7 +11,10 @@
  * validated: the bar names the new branch at the node's time; one isolated trial per seat then
  * presses the focused control, checks the child's receipt and that the parent is unchanged.
  * The first round is warm-up (lazy chunks, JIT) and is reported separately, never mixed in.
- * Exit 1 if hot p95 or worst observed reaches 16 ms, or fewer than 30 hot samples were taken.
+ * Exit 1 if hot p95 reaches 16 ms, or fewer than 30 hot samples were taken. Worst observed is
+ * reported and logged as a diagnostic, not gated: founder sign-off, recorded in
+ * .kiro/specs/07-milestone-8/design.md ("V2 measurement decision"). Strict worst < 16 ms becomes
+ * a mandatory M9 gate once the engine session host runs in a Web Worker.
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -226,11 +229,14 @@ export async function runProductionBench() {
       console.error("bench:fork production failed: fewer than 30 hot samples.");
       return 1;
     }
-    if (!(h.p95 < BUDGET_MS) || !(h.worst < BUDGET_MS)) {
-      console.error(`bench:fork production failed: hot fork must be < ${String(BUDGET_MS)} ms at p95 and worst observed.`);
+    if (!(h.p95 < BUDGET_MS)) {
+      console.error(`bench:fork production failed: hot fork p95 must be < ${String(BUDGET_MS)} ms.`);
       return 1;
     }
-    console.log(`bench:fork passed: p95 and worst observed below ${String(BUDGET_MS)} ms on the production surface.`);
+    if (!(h.worst < BUDGET_MS)) {
+      console.log(`diagnostic: hot worst observed ${h.worst.toFixed(3)} ms is at or above ${String(BUDGET_MS)} ms. Not gated under the M8 V2 measurement decision (design.md).`);
+    }
+    console.log(`bench:fork passed: hot p95 below ${String(BUDGET_MS)} ms on the production surface (worst observed ${h.worst.toFixed(3)} ms, diagnostic).`);
     return 0;
   } finally {
     await browser.close();

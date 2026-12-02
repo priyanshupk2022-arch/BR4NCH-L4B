@@ -80,3 +80,15 @@ packages/branchlab-core/src/
 - The chronological list renders one bounded page (40 rows) at a time with earlier/later paging instead of scroll virtualization, which keeps the M4 break-ui contract (40 rows, page counter) unchanged.
 - Card and report are HTML only (06b names standalone HTML as the readable baseline). PNG rasterization of the artboard is not produced.
 - Hosted shares (`#/s/…`) stay M9 adapters; the route shows its unavailable state with import and both local seats.
+
+## V2 measurement decision (founder sign-off)
+
+Blueprint V2 (`blueprint/07-build-plan.md` §4, `03`, `06a`, `06b`) requires hot fork **p95 and worst observed** below 16 ms. On the M8 production surface (Chromium, 1280×800, 4× CPU throttle) the hot p50 was about 12–13 ms. Hot p95 was 13.6–15.4 ms across runs. Worst observed was 13.8–19.0 ms across local runs, and CI run 46446238551 measured p95 15.4 ms and worst 16.4 ms. In this session the baseline run measured worst 18.7 ms, and the run after the preventScroll change measured worst 17.2 ms with p95 13.9 ms. Remaining cost after the fork-path changes is mostly native style, layout and paint work and main-thread persistence. The engine host runs in the page, so no cheap change removes it inside M8.
+
+Decision, approved by the founder:
+
+- `npm run bench:fork -- --surface=production` gates **hot p95 < 16 ms** and logs **worst observed** as a diagnostic. The engine surface still gates both p95 and worst.
+- Strict **worst observed < 16 ms** on the production surface becomes a **mandatory M9 gate** once the engine session host runs in a dedicated Web Worker. M9 cannot close without it.
+- The measurement, the per-run worst values and the reasons are recorded here so the change is traceable. Blueprint V2 text is unchanged. This is a known gap against V2, not a pass of it.
+
+Fork-path changes made under Step A (kept): the bar's focus uses `focus({ preventScroll: true })`. A local profile found no forced synchronous layout reads on the fork path, and `Postmortem` is already memoized with its data behind `useDeferredValue`, so it does not re-render during the synchronous fork pass.
