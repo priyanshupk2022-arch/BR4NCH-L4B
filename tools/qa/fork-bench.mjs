@@ -4,8 +4,8 @@
  * accepted its next lawful input, across every indexed boundary of the reference
  * branches, including two forks before decision 4 at 1:30. Cold reconstruction by
  * replay is timed separately and never mixed into the hot sample.
- * Exit 1 if hot p95 or worst observed reaches 16 ms. Production-surface runs (M8)
- * use the optimized browser build and are not covered here.
+ * Exit 1 if hot p95 or worst observed reaches 16 ms. `--surface=production` (M8) runs the
+ * optimized browser build instead: see tools/qa/fork-bench-production.mjs.
  */
 import { readFileSync } from "node:fs";
 import { cpus, platform, release } from "node:os";
@@ -17,8 +17,12 @@ import { forkFromNode, makeStart, openSession, submitCommand } from "../../packa
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const surface = (process.argv.find((a) => a.startsWith("--surface=")) ?? "--surface=engine").split("=")[1];
+if (surface === "production") {
+  const { runProductionBench } = await import("./fork-bench-production.mjs");
+  process.exit(await runProductionBench());
+}
 if (surface !== "engine") {
-  console.error(`bench:fork --surface=${String(surface)} is not available in M2; only --surface=engine (thin engine harness) is implemented.`);
+  console.error(`bench:fork --surface=${String(surface)} is unknown; use --surface=engine or --surface=production.`);
   process.exit(2);
 }
 const BUDGET_MS = 16;

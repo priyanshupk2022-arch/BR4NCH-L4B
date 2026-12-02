@@ -88,9 +88,13 @@ export function Shared({ view, onIntent, headingRef, status, seatLinks }: Shared
               </StateLabel>
             </p>
             <button type="button" className="bl-button shared-primary" onClick={() => onIntent({ kind: "play-copy" })}>
-              Play a copy
+              {view.kind === "return" ? "Attach the returned fork" : "Play a copy"}
             </button>
-            <p className="bl-meta">Your copy gets its own branch. The sender’s original is never changed.</p>
+            <p className="bl-meta">
+              {view.kind === "return"
+                ? "The return joins your original at the shared boundary once. Importing it again selects the same branch."
+                : "Your copy gets its own branch. The sender’s original is never changed."}
+            </p>
           </>
         ) : view.state === "expired-summary" ? (
           <>

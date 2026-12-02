@@ -279,6 +279,12 @@ export function BranchesPanel({ view, handlers, sectionId = "timeline" }: PanelP
           Branches of this run
         </h2>
         <p>
+          <a className="bl-button bl-button--quiet" href={view.debriefHref}>
+            Open debrief and branch tree
+          </a>{" "}
+          <span className="bl-meta">Four axes, every boundary, fork and compare</span>
+        </p>
+        <p>
           <button type="button" className="bl-button bl-button--quiet" onClick={handlers.onExport}>
             Export replay
           </button>{" "}

@@ -21,6 +21,11 @@ function describe(p: ImportPreview): string {
     const longest = t.branches.reduce((n, b) => Math.max(n, b.boundary.tick), 0);
     return `Replay tree · ${p.scenario} · ${t.start[9] === "ops" ? "OpsArena" : "TalkTrack"} · Seed ${t.start[8]} · ${String(t.branches.length)} branch${t.branches.length === 1 ? "" : "es"} · latest ${clock(longest)}${p.needsScenario ? " · needs its scenario file first" : ""}`;
   }
+  if (p.kind === "moment") {
+    const m = p.moment;
+    const what = m.kind === "return" ? `Returned fork · from the shared boundary at ${clock(m.ancestor?.tick ?? 0)}` : "Shared moment";
+    return `${what} · ${p.scenario} · ${m.start[9] === "ops" ? "OpsArena" : "TalkTrack"} · Seed ${m.start[8]} · decision ${String(m.boundary.index)} at ${clock(m.boundary.tick)}${p.needsScenario ? " · needs its scenario file first" : ""}`;
+  }
   return p.items.map((i) => `Scenario ${i.scenarioId} revision ${i.scenarioVersion} · ${i.seat === "ops" ? "OpsArena" : "TalkTrack"} · content ${i.contentHash.slice(0, 12)}`).join("; ");
 }
 

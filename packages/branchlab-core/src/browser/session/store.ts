@@ -28,7 +28,8 @@ import { makeStart } from "../../engine/initRun.ts";
 import { projectSeat } from "../../engine/projectSeat.ts";
 import { replayRows, splitCut } from "../../engine/replay.ts";
 import type { Boundary } from "../../engine/replay.ts";
-import { ENGINE_VERSION, RULES_DIGEST } from "../../engine/rules.ts";
+import { ENGINE_VERSION, RULES_DIGEST, TICK_MS } from "../../engine/rules.ts";
+import { evaluateRun } from "../../engine/evaluateRun.ts";
 import { canonicalState } from "../../engine/state.ts";
 import type { PassReceipt } from "../../engine/validateSolvability.ts";
 import { GATE_VERSION } from "../../engine/validateSolvability.ts";
@@ -38,7 +39,12 @@ import type {
 } from "../../local/journal.ts";
 import { CHECKPOINT_EVERY, StorageError, chainTo, text as textDecoder } from "../../local/journal.ts";
 import { MemoryStore } from "../../local/memory.ts";
-import { dailyLedger, exposureRecords, finishRecords, firstDailyEntry, ledgerOf } from "../../local/practice.ts";
+import { dailyLedger, exposureRecords, finishRecords, firstDailyEntry, ledgerOf, measureRecord, practiceSummary } from "../../local/practice.ts";
+import type { PracticeSummary } from "../../local/practice.ts";
+import type { Capsule, CapsuleOpenItem } from "../../local/capsule.ts";
+import { makeCapsule } from "../../local/capsule.ts";
+import type { DecodedMoment, MomentKind } from "../../local/return.ts";
+import { decodeMoment, encodeMoment, looksLikeMoment } from "../../local/return.ts";
 import { PortableError, REPLAY_FILE_SUFFIX, decodeTree, encodeTree, journalRows, looksLikeTree } from "../../local/portable.ts";
 import type { BoundaryKind, DecodedTree } from "../../local/portable.ts";
 import { loadCatalogue, receiptOf } from "../catalogue.ts";
@@ -48,6 +54,7 @@ import type { DailyChoice } from "./daily.ts";
 import { feedState } from "./feed.ts";
 import type { FeedInput, FeedSource, FeedState } from "./feed.ts";
 import { CommandGateway } from "./gateway.ts";
+import { rowLabel } from "./labels.ts";
 
 /** 03 §4 space policy: 32 MiB budget, soft warning at 24 MiB or 80 % of the reported quota. */
 export const SOFT_LIMIT_BYTES = 24 * 1024 * 1024;
@@ -152,10 +159,11 @@ export interface StoreSnapshot {
 
 export type ImportPreview =
   | { readonly kind: "tree"; readonly tree: DecodedTree; readonly scenario: string; readonly needsScenario: boolean }
+  | { readonly kind: "moment"; readonly moment: DecodedMoment; readonly scenario: string; readonly needsScenario: boolean }
   | { readonly kind: "scenarios"; readonly items: readonly PackItem[] };
 
 export type ImportOutcome =
-  | { readonly ok: true; readonly kind: "tree"; readonly runId: string; readonly branchId: string; readonly index: number; readonly duplicate: boolean; readonly saved: boolean }
+  | { readonly ok: true; readonly kind: "tree"; readonly runId: string; readonly branchId: string; readonly index: number; readonly duplicate: boolean; readonly saved: boolean; readonly moment?: "copy" | "return" | "detached" }
   | { readonly ok: true; readonly kind: "scenarios"; readonly added: readonly string[]; readonly installed: readonly string[]; readonly conflicts: readonly string[]; readonly saved: boolean }
   | { readonly ok: false; readonly reason: string };
 
@@ -184,6 +192,8 @@ interface Meta {
   state: Durability;
   conflictHead: string | null;
   lost: string | null;
+  /** A rename not yet on the device: the next flush writes the branch record even at the same head. */
+  renamed?: boolean;
 }
 
 interface LiveRun {
@@ -286,6 +296,8 @@ export class SessionStore {
   private readonly listeners = new Set<() => void>();
   private readonly feeds = new Map<string, { readonly projection: SeatProjection; readonly rows: number; readonly state: FeedState }>();
   private openPromise: Promise<void> | null = null;
+  /** Unchanged branches keep their snapshot object, so publishing after one fork stays O(changed). */
+  private readonly branchCache = new Map<string, { head: Boundary; rows: number; name: string; state: Durability; durable: string | null; lost: string | null; parentName: string | null; snapshot: BranchSnapshot }>();
 
   constructor(deps: SessionDeps) {
     this.deps = deps;
@@ -439,6 +451,13 @@ export class SessionStore {
         if (meta === undefined) continue;
         if (branch.rows.length > 0 && (!this.durableDevice || meta.durable?.digest !== branch.head.digest)) unsaved = true;
         const parentMeta = branch.parent === null ? undefined : run.meta.get(branch.parent.branchId);
+        const parentName = parentMeta?.name ?? null;
+        const cached = this.branchCache.get(branchId);
+        if (cached !== undefined && cached.head === branch.head && cached.rows === branch.rows.length && cached.name === meta.name && cached.state === meta.state
+          && cached.durable === (meta.durable?.digest ?? null) && cached.lost === meta.lost && cached.parentName === parentName) {
+          branches.push(cached.snapshot);
+          continue;
+        }
         const parentBranch = branch.parent === null ? undefined : run.session.branches.get(branch.parent.branchId);
         const parentCursor = branch.parent?.cursor;
         const forkBoundary = parentCursor === undefined ? undefined : branch.boundaries.find((x) => x.cursor[0] === parentCursor[0] && x.cursor[1] === parentCursor[1]);
@@ -455,7 +474,7 @@ export class SessionStore {
           feed = feedState(projection, inputs);
           this.feeds.set(branchId, { projection, rows: branch.rows.length, state: feed });
         }
-        branches.push({
+        const snapshot: BranchSnapshot = {
           branchId,
           name: meta.name,
           parent: branch.parent === null || parentCursor === undefined ? null : { branchId: branch.parent.branchId, name: parentMeta?.name ?? (parentBranch === undefined ? "Unknown branch" : branch.parent.branchId.slice(0, 6)), cursor: parentCursor, tick: forkBoundary?.tick ?? 0 },
@@ -467,7 +486,9 @@ export class SessionStore {
           durability: meta.state,
           durable: meta.durable,
           lost: meta.lost,
-        });
+        };
+        this.branchCache.set(branchId, { head: branch.head, rows: branch.rows.length, name: meta.name, state: meta.state, durable: meta.durable?.digest ?? null, lost: meta.lost, parentName, snapshot });
+        branches.push(snapshot);
       }
       runs.set(run.record.runId, { record: run.record, item: run.item, branches });
     }
@@ -630,6 +651,14 @@ export class SessionStore {
     if (verb === "finish") {
       const projection = this.projection(run, branch.head);
       const records = finishRecords(this.practice, { runId: run.record.runId, seat: run.record.start[9], seed: run.record.start[8], dailyDate: run.record.start[12] }, projection.outcome, branch.head.tick);
+      // Typed measures of this finished branch for practice and rank (04 §6, AC-26), from the engine grade.
+      const grade = evaluateRun(run.item.compiled, branch.head.state);
+      records.push(measureRecord({
+        runId: run.record.runId, branchId, seat: run.record.start[9], incidentId: run.record.start[3], contentHash: run.record.start[2], seed: run.record.start[8],
+        reviewed: run.item.receipt.review === "reviewed", outcome: grade.outcome, ttrTicks: grade.measures.ttrTicks,
+        firstUpdateTicks: grade.measures.firstUpdateMs === null ? null : Math.floor(grade.measures.firstUpdateMs / TICK_MS), verifiedCause: grade.verifiedCause,
+        tick: branch.head.tick, finishedAt: this.deps.now(),
+      }));
       for (const r of records) this.practice.set(r.key, r);
       run.pendingPractice.push(...records);
     }
@@ -701,11 +730,16 @@ export class SessionStore {
 
   // ------------------------------------------------------------ persistence
 
+  /**
+   * Queue a device commit. Durability, checkpoint hashing and the transaction run after the host
+   * yields (04 §8 frame budget: disk and hashing stay off the accepted input's critical path), so
+   * the head and its usable controls render first; "Saved on device" still waits for the commit.
+   */
   private schedule(runId: string): void {
-    this.queue = this.queue.then(() => this.flush(runId), (error: unknown) => {
+    const after = this.queue.then(() => undefined, (error: unknown) => {
       this.announce(`Saving stopped unexpectedly: ${message(error)}`);
-      return this.flush(runId);
     });
+    this.queue = after.then(() => this.deps.yieldToHost()).then(() => this.flush(runId));
   }
 
   /** Resolves when every scheduled commit has finished (for tests and navigation guards). */
@@ -767,7 +801,7 @@ export class SessionStore {
     for (const [branchId, branch] of run.session.branches) {
       const meta = run.meta.get(branchId);
       if (meta === undefined || meta.state === "conflict") continue;
-      if (meta.durable?.digest === branch.head.digest && run.pendingPractice.length === 0) continue;
+      if (meta.durable?.digest === branch.head.digest && run.pendingPractice.length === 0 && meta.renamed !== true) continue;
       const plan = this.planFor(run, branch, meta);
       try {
         await this.device.commit(plan);
@@ -789,6 +823,7 @@ export class SessionStore {
       for (const c of plan.dropCheckpoints) run.durableCheckpoints.delete(c);
       run.pendingPractice = run.pendingPractice.filter((p) => !plan.practice.includes(p));
       meta.durable = plan.branch.head;
+      if (meta.name === plan.branch.name) meta.renamed = false;
       meta.lost = meta.state === "last-intact" ? meta.lost : null;
       const current = run.session.branches.get(branchId);
       meta.state = !this.durableDevice ? "session-only" : current !== undefined && current.head.digest === plan.branch.head.digest ? "saved" : "saving";
@@ -1038,6 +1073,282 @@ export class SessionStore {
     return { name: `branchlab-scenarios${".branchlab-pack.json"}`, bytes: encodePack(items.map((i) => i.text)), type: "application/json" };
   }
 
+  // ------------------------------------------------------------ debrief, rename and shared moments (M8)
+
+  /** Seat inputs of a branch path with their accepted request IDs and costs (the feed's `inputs`). */
+  private inputsOf(run: LiveRun, branch: Branch): FeedInput[] {
+    return branch.rows.map((r, i) => {
+      const record = run.decisions.get(branch.prefixes[i + 1] ?? "");
+      return { index: r.index, tick: r.issueTick, verb: r.verb, requestId: record?.requestId ?? null, cost: record?.cost ?? 0 };
+    });
+  }
+
+  private names(run: LiveRun): Map<string, string> {
+    return new Map([...run.meta].map(([id, m]) => [id, m.name]));
+  }
+
+  /** Local practice measures for an incident and seat (AC-26). */
+  practiceOf(seat: Seat, incidentId: string): PracticeSummary {
+    return practiceSummary(this.practice, seat, incidentId);
+  }
+
+  /**
+   * Engine host data for the lazily loaded debrief (`debrief.ts`): the live session of the run with
+   * its indexed boundary handles, branch names, inputs and the local practice summary.
+   */
+  debriefSource(branchId: string): {
+    readonly runId: string; readonly session: Session; readonly names: ReadonlyMap<string, string>; readonly startId: string; readonly reviewed: boolean;
+    readonly practice: PracticeSummary; readonly inputsOf: (b: Branch) => readonly FeedInput[];
+  } | null {
+    const run = this.runOfBranch(branchId);
+    if (run === undefined) return null;
+    return {
+      runId: run.record.runId, session: run.session, names: this.names(run), startId: run.record.startId, reviewed: run.item.receipt.review === "reviewed",
+      practice: this.practiceOf(run.record.start[9], run.record.start[3]), inputsOf: (b) => this.inputsOf(run, b),
+    };
+  }
+
+  /** Rename a branch (presentation only; identity and digests are unchanged). Saved like any branch change. */
+  rename(branchId: string, name: string): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
+    const run = this.runOfBranch(branchId);
+    const meta = run?.meta.get(branchId);
+    if (run === undefined || meta === undefined) return { ok: false, reason: "This branch is not open in this tab." };
+    const clean = name.trim();
+    if (clean.length === 0 || clean.length > 60) return { ok: false, reason: "A branch name has 1 to 60 characters." };
+    if (clean === meta.name) return { ok: true };
+    meta.name = clean;
+    meta.renamed = true;
+    if (meta.state !== "conflict") meta.state = this.durableDevice ? "saving" : "session-only";
+    this.announce(`Branch renamed to ${clean}.`);
+    this.schedule(run.record.runId);
+    this.publish();
+    return { ok: true };
+  }
+
+  /** The capsule of a boundary: the sender's summary as of that moment, from the engine grade. */
+  private capsuleFor(run: LiveRun, b: Boundary, kind: "start" | "predecision" | "tick" | "endpoint"): Capsule {
+    const c = run.item.compiled;
+    const grade = evaluateRun(c, b.state);
+    const projection = this.projection(run, b);
+    const seat = run.record.start[9];
+    const label = (id: string): string => c.entities.get(id)?.label ?? c.populations.get(id)?.label ?? id;
+    const open: CapsuleOpenItem[] = [];
+    for (const d of projection.duties) if (d.open) open.push({ kind: "duty", what: label(d.id).slice(0, 64), owner: d.acknowledged ? (label(c.duties.find((x) => x.id === d.id)?.owner ?? d.id)).slice(0, 64) : null, due: d.dueTick });
+    for (const pr of projection.promises) if (pr.state === "pending") open.push({ kind: "promise", what: `${pr.kind} to ${label(pr.recipient)}`.slice(0, 64), owner: label(pr.owner).slice(0, 64), due: pr.due });
+    const blast = grade.measures.blast.find(([, , n]) => n > 0) ?? grade.measures.blast[0];
+    const title = run.item.compiled.doc.incidentId;
+    const failed = grade.measures.failedOrders;
+    const offers = grade.measures.featureOffers;
+    const cost = offers > 0 ? `${String(offers)} offers without the feature` : failed > 0 ? `${String(failed)} distinct failed orders` : grade.missed > 0 ? `${String(grade.missed)} missed promises` : grade.measures.outstanding > 0 ? `${String(grade.measures.outstanding)} orders outstanding` : null;
+    return makeCapsule({
+      incident: title.length > 96 ? run.item.scenarioId : title, scenarioId: run.item.scenarioId, scenarioVersion: run.item.scenarioVersion, seat, seed: run.record.start[8],
+      edition: run.item.contentHash.slice(0, 12), tick: b.tick, kind, decision: b.cursor[0], outcome: grade.outcome,
+      time: seat === "ops" ? grade.measures.ttrTicks : grade.measures.firstUpdateMs === null ? null : Math.floor(grade.measures.firstUpdateMs / TICK_MS),
+      blast: blast === undefined ? null : { count: blast[2], unit: blast[1].slice(0, 16), label: label(blast[0]).slice(0, 64) },
+      cost, digest: b.digest, target: seat === "ops" ? "#/seat/opsarena" : "#/seat/talktrack",
+    }, open);
+  }
+
+  private findHandle(branch: Branch, cursor: Cursor): Boundary | undefined {
+    for (let p = branch.boundaries.length - 1; p >= 0; p -= 1) {
+      const x = branch.boundaries[p];
+      if (x !== undefined && x.cursor[0] === cursor[0] && x.cursor[1] === cursor[1]) return x;
+    }
+    return undefined;
+  }
+
+  /**
+   * Export one moment: kind "original" shares a branch path to a boundary for "Play a copy"; kind
+   * "return" carries a forked copy back with the ancestor boundary it forked from (04 §8).
+   */
+  exportMoment(branchId: string, kind: MomentKind, cursor: Cursor | null = null): ExportFile | { readonly error: string } {
+    const run = this.runOfBranch(branchId);
+    const branch = run?.session.branches.get(branchId);
+    if (run === undefined || branch === undefined) return { error: "This branch is not open in this tab." };
+    const at = cursor === null ? branch.head : this.findHandle(branch, cursor);
+    if (at === undefined) return { error: "That moment is not an indexed boundary of this branch." };
+    let ancestor: { index: number; cursor: Cursor; tick: number; digest: string } | null = null;
+    if (kind === "return") {
+      if (branch.parent === null) return { error: "Only a forked copy can be returned. Fork first, then return the fork." };
+      const fork = this.findHandle(branch, branch.parent.cursor);
+      if (fork === undefined) return { error: "The fork boundary of this copy is not indexed." };
+      ancestor = { index: fork.cursor[0], cursor: fork.cursor, tick: fork.tick, digest: fork.digest };
+    }
+    const boundaryKind = at.cursor[0] === 0 && at.cursor[1] === 0 ? "start" : at === branch.head ? "endpoint" : at.state.active !== null ? "tick" : "predecision";
+    const bytes = encodeMoment({
+      kind, rootId: run.record.runId, branchId, start: run.record.start,
+      boundary: { index: at.cursor[0], cursor: at.cursor, tick: at.tick, kind: boundaryKind, digest: at.digest },
+      rows: branch.rows.slice(0, at.cursor[0]), ancestor, capsule: this.capsuleFor(run, at, boundaryKind),
+    });
+    const seatName = run.record.start[9] === "ops" ? "opsarena" : "talktrack";
+    const tag = kind === "return" ? "return" : "moment";
+    return { name: `${run.item.scenarioId}-${seatName}-seed${run.record.start[8]}-${tag}-${at.digest.slice(0, 8)}${REPLAY_FILE_SUFFIX}`, bytes, type: "application/json" };
+  }
+
+  /**
+   * Verify a moment by replay from zero against an installed edition: start, every prefix, the
+   * declared boundary and, for a return, the ancestor boundary. Returns the replayed path.
+   */
+  verifyMoment(moment: DecodedMoment): { readonly ok: true; readonly item: CatalogueItem; readonly branch: Branch } | { readonly ok: false; readonly reason: string; readonly missing: "edition" | "scenario" | "replay" } {
+    if (moment.start[4] !== ENGINE_VERSION || moment.start[5] !== RULES_DIGEST) {
+      return { ok: false, missing: "edition", reason: `This moment pins engine ${moment.start[4]} with rules ${moment.start[5].slice(0, 12)}; this edition runs engine ${ENGINE_VERSION} (${RULES_DIGEST.slice(0, 12)}).` };
+    }
+    const item = this.itemByHash(moment.start[2]);
+    if (item === undefined) return { ok: false, missing: "scenario", reason: `This moment needs scenario ${moment.start[0]} revision ${moment.start[1]} (content ${moment.start[2].slice(0, 12)}), which is not installed here.` };
+    const rows = journalRows(moment.rows);
+    let replay;
+    try {
+      replay = replayRows(item.compiled, moment.start, rows, { target: moment.boundary.cursor, index: true });
+    } catch (error) {
+      if (error instanceof EngineFault) return { ok: false, missing: "replay", reason: `The shared decisions cannot be replayed: ${error.message}` };
+      throw error;
+    }
+    const end = replay.boundaries.find((x) => x.cursor[0] === moment.boundary.cursor[0] && x.cursor[1] === moment.boundary.cursor[1]);
+    if (end === undefined || end.digest !== moment.boundary.digest || end.tick !== moment.boundary.tick) return { ok: false, missing: "replay", reason: "Replay does not reproduce the shared boundary." };
+    for (let k = 0; k < moment.prefixes.length; k += 1) if (replay.prefixes[k] !== moment.prefixes[k]) return { ok: false, missing: "replay", reason: `Prefix ${String(k)} differs on replay.` };
+    if (moment.ancestor !== null) {
+      const anc = moment.ancestor;
+      const found = replay.boundaries.find((x) => x.cursor[0] === anc.cursor[0] && x.cursor[1] === anc.cursor[1]);
+      if (found === undefined || found.digest !== anc.digest) return { ok: false, missing: "replay", reason: "The return's common ancestor does not replay to the declared boundary." };
+    }
+    const boundaries = replay.boundaries.slice(0, replay.boundaries.indexOf(end) + 1);
+    return { ok: true, item, branch: { rootId: moment.rootId, branchId: moment.branchId, parent: null, rows, prefixes: replay.prefixes, boundaries, head: end } };
+  }
+
+  /** Add a verified branch to a live run and save it through the normal commit path. */
+  private attach(run: LiveRun, branch: Branch, name: string, requestTag: string): void {
+    const branches = new Map(run.session.branches);
+    branches.set(branch.branchId, branch);
+    run.session = { ...run.session, branches };
+    branch.rows.forEach((r, k) => {
+      const prefix = branch.prefixes[k + 1] ?? "";
+      if (run.decisions.has(prefix)) return;
+      const after = lastAt(branch.boundaries, r.index);
+      const before = k === 0 ? branch.boundaries[0] : lastAt(branch.boundaries, r.index - 1);
+      run.decisions.set(prefix, {
+        format: 1, runId: run.record.runId, prefix, parentPrefix: branch.prefixes[k] ?? "", index: r.index, issueTick: r.issueTick, verb: r.verb, args: r.args,
+        requestId: `${requestTag}-${String(r.index)}`, branchId: branch.branchId, expectedHead: before?.digest ?? branch.head.digest, head: after?.digest ?? branch.head.digest,
+        cursor: after?.cursor ?? branch.head.cursor, tick: after?.tick ?? branch.head.tick, cost: Math.max(0, (after?.tick ?? r.issueTick) - r.issueTick),
+        events: Math.max(0, (after?.state.events.length ?? 0) - (before?.state.events.length ?? 0)),
+      });
+    });
+    run.meta.set(branch.branchId, { name, durable: null, state: this.durableDevice ? "saving" : "session-only", conflictHead: null, lost: null });
+    this.branchRun.set(branch.branchId, run.record.runId);
+  }
+
+  private async rememberImport(identity: string, target: string): Promise<void> {
+    if (this.target() === "none") return;
+    try {
+      await this.device.putContent([], [{ format: 1, key: identity, kind: "moment", target, importedAt: this.deps.now() }]);
+    } catch (error) {
+      if (!(error instanceof StorageError)) throw error;
+      this.enterSessionOnly(error, true);
+    }
+  }
+
+  /**
+   * Import a shared moment. An original opens a copy: a "Shared moment" root at the sender's
+   * boundary and an owned child "Your copy" forked from it, under the sender's root ID so a return
+   * can name its ancestor. A return attaches once to the local branch owning its ancestor; without
+   * that root or ancestor it becomes a separate, labelled detached history.
+   */
+  private async importMoment(moment: DecodedMoment, onProgress: (text: string) => void): Promise<ImportOutcome> {
+    onProgress("Verifying shared decisions");
+    await this.deps.yieldToHost();
+    const verified = this.verifyMoment(moment);
+    if (!verified.ok) return { ok: false, reason: verified.reason };
+    const { item, branch: replayed } = verified;
+    const previous = await this.device.getImport(moment.identity).catch((error: unknown) => {
+      if (error instanceof StorageError) return null;
+      throw error;
+    });
+    if (!this.live.has(moment.rootId) && this.index.runs.some((r) => r.runId === moment.rootId)) await this.openRun(moment.rootId);
+    const local = this.live.get(moment.rootId);
+    if (previous !== null) {
+      const opened = await this.openBranch(previous.target);
+      if (opened !== null) {
+        this.announce("Already on this device. The existing branch is selected.");
+        this.publish();
+        return { ok: true, kind: "tree", runId: opened.runId, branchId: opened.branchId, index: opened.index, duplicate: true, saved: this.durableDevice, moment: moment.kind === "return" ? "return" : "copy" };
+      }
+    }
+    if (local !== undefined && local.record.start[2] === moment.start[2]) {
+      // Same root here: a duplicate return or the sender's own link.
+      const sameHead = [...local.session.branches.values()].find((b) => b.head.digest === moment.boundary.digest && (moment.ancestor === null || (b.parent !== null && b.parent.cursor[0] === moment.ancestor.cursor[0] && b.parent.cursor[1] === moment.ancestor.cursor[1])));
+      if (sameHead !== undefined) {
+        this.announce("Already on this device. The existing branch is selected.");
+        this.publish();
+        return { ok: true, kind: "tree", runId: local.record.runId, branchId: sameHead.branchId, index: sameHead.head.cursor[0], duplicate: true, saved: this.durableDevice, moment: moment.kind === "return" ? "return" : "copy" };
+      }
+      if (moment.kind === "return" && moment.ancestor !== null) {
+        const anc = moment.ancestor;
+        const owner = [...local.session.branches.values()].find((b) => this.findHandle(b, anc.cursor)?.digest === anc.digest);
+        if (owner !== undefined) {
+          const branchId = this.deps.newId();
+          const attached: Branch = { ...replayed, rootId: local.record.runId, branchId, parent: { branchId: owner.branchId, cursor: anc.cursor } };
+          const name = `Return · ${nextBranchName(local.meta)}`;
+          this.attach(local, attached, name, `return-${moment.identity.slice(0, 12)}`);
+          await this.rememberImport(moment.identity, branchId);
+          this.announce(`Returned fork attached as ${name}, from ${local.meta.get(owner.branchId)?.name ?? "the original"} at the shared boundary.`);
+          this.schedule(local.record.runId);
+          await this.settled();
+          this.publish();
+          return { ok: true, kind: "tree", runId: local.record.runId, branchId, index: attached.head.cursor[0], duplicate: false, saved: this.durableDevice, moment: "return" };
+        }
+      }
+      if (moment.kind === "original") {
+        const sender = [...local.session.branches.values()].find((b) => this.findHandle(b, moment.boundary.cursor)?.digest === moment.boundary.digest);
+        if (sender !== undefined) {
+          this.announce("This moment is from a run on this device. Its branch is selected.");
+          this.publish();
+          return { ok: true, kind: "tree", runId: local.record.runId, branchId: sender.branchId, index: sender.head.cursor[0], duplicate: true, saved: this.durableDevice, moment: "copy" };
+        }
+      }
+    }
+    // A fresh run: a copy of an original, or a detached return whose ancestry is not here.
+    const detached = moment.kind === "return";
+    const runId = detached || local !== undefined ? this.deps.newId() : moment.rootId;
+    const now = this.deps.now();
+    const record: RunRecord = { format: 1, runId, start: moment.start, startId: startIdFor(item, moment.start[8]), mode: moment.start[12] === null ? "standard" : "practice", origin: "imported", createdAt: now, updatedAt: now };
+    const rootId = this.deps.newId();
+    const root: Branch = { ...replayed, rootId: runId, branchId: rootId, parent: null };
+    const live: LiveRun = {
+      record, item, session: { compiled: item.compiled, start: moment.start, rootId: runId, branches: new Map(), receipts: new Map() }, meta: new Map(),
+      decisions: new Map(), durablePrefixes: new Set(), durableCheckpoints: new Set(), pendingPractice: [],
+    };
+    this.live.set(runId, live);
+    this.attach(live, root, detached ? "Detached return" : "Shared moment", `moment-${moment.identity.slice(0, 12)}`);
+    let open = root;
+    if (!detached) {
+      const copyId = this.deps.newId();
+      open = { ...root, branchId: copyId, parent: { branchId: rootId, cursor: root.head.cursor } };
+      this.attach(live, open, "Your copy", `copy-${moment.identity.slice(0, 12)}`);
+    }
+    await this.rememberImport(moment.identity, open.branchId);
+    this.announce(detached
+      ? "Detached history: this device has no run with the return's common ancestor, so no decision-caused comparison is offered."
+      : "Shared moment verified. Your copy is a new branch; the sender’s original is never changed.");
+    this.schedule(runId);
+    await this.settled();
+    this.publish();
+    return { ok: true, kind: "tree", runId, branchId: open.branchId, index: open.head.cursor[0], duplicate: false, saved: this.durableDevice, moment: detached ? "detached" : "copy" };
+  }
+
+  /** Decode a `#/r/` or file moment for the S6 reader without changing anything. */
+  readMoment(bytes: Uint8Array): { readonly moment: DecodedMoment; readonly verified: ReturnType<SessionStore["verifyMoment"]>; readonly chronology: readonly { readonly tick: number; readonly label: string }[] } | { readonly error: string } {
+    let moment: DecodedMoment;
+    try {
+      moment = decodeMoment(trimmed(bytes));
+    } catch (error) {
+      if (error instanceof PortableError) return { error: `Shared moment rejected (${error.code}) at ${error.path}: ${error.message.slice(error.path.length + 2)}` };
+      throw error;
+    }
+    const verified = this.verifyMoment(moment);
+    const c = verified.ok ? verified.item.compiled : null;
+    const chronology = moment.rows.map((r) => ({ tick: r.issueTick, label: c === null ? `Decision ${String(r.index)} · ${r.verb}` : `Decision ${String(r.index)} · ${rowLabel(c, { index: r.index, issueTick: r.issueTick, verb: r.verb, args: r.args })}` }));
+    return { moment, verified, chronology };
+  }
+
   // ------------------------------------------------------------ import
 
   /** Name the file's kind and identity before anything is staged. */
@@ -1050,6 +1361,10 @@ export class SessionStore {
       throw error;
     }
     try {
+      if (looksLikeMoment(value)) {
+        const moment = decodeMoment(trimmed(bytes));
+        return { kind: "moment", moment, scenario: `${moment.start[0]} revision ${moment.start[1]}`, needsScenario: this.itemByHash(moment.start[2]) === undefined };
+      }
       if (looksLikeTree(value)) {
         const tree = decodeTree(trimmed(bytes));
         const found = this.itemByHash(tree.start[2]);
@@ -1073,6 +1388,7 @@ export class SessionStore {
     const preview = this.preview(bytes);
     if ("error" in preview) return { ok: false, reason: preview.error };
     if (preview.kind === "scenarios") return this.importScenarios(preview.items, onProgress);
+    if (preview.kind === "moment") return this.importMoment(preview.moment, onProgress);
     return this.importTree(preview.tree, onProgress);
   }
 

@@ -8,6 +8,7 @@
  * accepted input or the clock. Nothing reads hidden registers or flow rows, and nothing here is
  * specific to one scenario: a new admitted file renders through the same mapping.
  */
+import { humanize } from "./labels.ts";
 import type { ProjectedObservation } from "../../contracts/projection.ts";
 import type { Action, Dimension, Effect, Entity, FlowField, FlowRegisterField, Id, Observation, Outcome, Start } from "../../contracts/scenario.ts";
 import { FLOW_FIELD_UNITS } from "../../engine/model.ts";
@@ -63,11 +64,6 @@ export function actionForCommand(c: CompiledScenario, text: string): Action | un
     if (a !== undefined && commandText(a).toLowerCase() === wanted) return a;
   }
   return undefined;
-}
-
-function humanize(symbol: string): string {
-  const words = symbol.split("-").join(" ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 interface Ctx {

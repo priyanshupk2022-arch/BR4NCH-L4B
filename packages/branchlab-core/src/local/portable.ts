@@ -237,6 +237,34 @@ function completes(prefix: Uint8Array, expected: number): boolean {
 
 // ---------------------------------------------------------------- encode
 
+/**
+ * Chain journal rows to canonical portable rows and store them as 32-row chunks in `chunks`
+ * (deduplicated by digest). Returns the ordered chunk digests of this path.
+ */
+export function chunkRows(p0: string, journal: readonly JournalRow[], path: string, chunks: Map<string, Json>): string[] {
+  const rows: PortableRow[] = [];
+  let prefix = p0;
+  journal.forEach((r, k) => {
+    if (r.index !== k + 1) throw new PortableError("sequence", path, `row ${String(k + 1)} has index ${String(r.index)}`);
+    rows.push({ index: r.index, issueTick: r.issueTick, parentPrefix: prefix, verb: r.verb, args: r.args });
+    prefix = inputPrefix(prefix, r.index, r.issueTick, r.verb, r.args);
+  });
+  const refs: string[] = [];
+  for (let i = 0; i < rows.length; i += CHUNK_ROWS) {
+    const slice = rows.slice(i, i + CHUNK_ROWS);
+    for (const row of slice) {
+      if (jcsBytes(rowJson(row)).length > MAX_ROW_BYTES) throw new PortableError("too-large", `row ${String(row.index)}`, `exceeds ${String(MAX_ROW_BYTES)} canonical bytes`);
+    }
+    const expanded = jcsBytes(slice.map(rowJson));
+    const id = sha256Hex(expanded);
+    refs.push(id);
+    if (!chunks.has(id)) {
+      chunks.set(id, { digest: id, first: slice[0]?.index ?? 0, count: slice.length, bytes: expanded.length, data: base64url(deflateSync(expanded, { level: 9 })) });
+    }
+  }
+  return refs;
+}
+
 function rowJson(row: PortableRow): Json {
   return [row.index, row.issueTick, row.parentPrefix, row.verb, row.args];
 }
@@ -252,26 +280,7 @@ export function encodeTree(input: TreeInput): Uint8Array {
   const branches: Json[] = [];
   for (const b of input.branches) {
     if (b.rows.length !== b.boundary.index) throw new PortableError("sequence", `branches.${b.branchId}`, `has ${String(b.rows.length)} rows for boundary index ${String(b.boundary.index)}`);
-    const rows: PortableRow[] = [];
-    let prefix = p0;
-    b.rows.forEach((r, k) => {
-      if (r.index !== k + 1) throw new PortableError("sequence", `branches.${b.branchId}`, `row ${String(k + 1)} has index ${String(r.index)}`);
-      rows.push({ index: r.index, issueTick: r.issueTick, parentPrefix: prefix, verb: r.verb, args: r.args });
-      prefix = inputPrefix(prefix, r.index, r.issueTick, r.verb, r.args);
-    });
-    const refs: string[] = [];
-    for (let i = 0; i < rows.length; i += CHUNK_ROWS) {
-      const slice = rows.slice(i, i + CHUNK_ROWS);
-      for (const row of slice) {
-        if (jcsBytes(rowJson(row)).length > MAX_ROW_BYTES) throw new PortableError("too-large", `row ${String(row.index)}`, `exceeds ${String(MAX_ROW_BYTES)} canonical bytes`);
-      }
-      const expanded = jcsBytes(slice.map(rowJson));
-      const id = sha256Hex(expanded);
-      refs.push(id);
-      if (!chunks.has(id)) {
-        chunks.set(id, { digest: id, first: slice[0]?.index ?? 0, count: slice.length, bytes: expanded.length, data: base64url(deflateSync(expanded, { level: 9 })) });
-      }
-    }
+    const refs = chunkRows(p0, b.rows, `branches.${b.branchId}`, chunks);
     branches.push({ branchId: b.branchId, name: b.name, parent: b.parent === null ? null : { branchId: b.parent.branchId, cursor: [b.parent.cursor[0], b.parent.cursor[1]] }, boundary: boundaryJson(b.boundary), chunks: refs });
   }
   const s = input.summary;
@@ -286,7 +295,7 @@ export function encodeTree(input: TreeInput): Uint8Array {
 
 // ---------------------------------------------------------------- decode
 
-interface RawChunk { readonly digest: string; readonly first: number; readonly count: number; readonly bytes: number; readonly data: string }
+export interface RawChunk { readonly digest: string; readonly first: number; readonly count: number; readonly bytes: number; readonly data: string }
 interface RawBranch { readonly branchId: string; readonly name: string; readonly parent: { readonly branchId: string; readonly cursor: Cursor } | null; readonly boundary: PortableBoundary; readonly chunks: readonly string[] }
 interface RawEnvelope {
   readonly format: string; readonly envelopeVersion: number; readonly summaryVersion: number; readonly kind: "tree"; readonly rootId: string;
@@ -295,15 +304,15 @@ interface RawEnvelope {
 }
 
 const short = (n: number): D<string> => text(n);
-const startDecoder: D<StartFields> = obj<StartFields>({
+export const startDecoder: D<StartFields> = obj<StartFields>({
   scenarioId: short(64), scenarioVersion: short(32), contentHash: digest, incidentId: short(64), engineVersion: short(32), rulesDigest: digest,
   generatorVersion: short(32), rubricVersion: short(32), seed: short(10), seat: seatDecoder, entryProfile: short(32), difficulty: short(32),
   dailyDate: nullable(short(10)), dailyEdition: nullable(digest),
 });
-const boundaryDecoder: D<PortableBoundary> = obj<PortableBoundary>({
+export const boundaryDecoder: D<PortableBoundary> = obj<PortableBoundary>({
   index: int(0, MAX_DECISIONS), cursor: cursorDecoder, tick: int(0, 240), kind: oneOf(["start", "predecision", "tick", "endpoint"] as const), digest,
 });
-const chunkDecoder: D<RawChunk> = obj<RawChunk>({ digest, first: int(1, MAX_DECISIONS), count: int(1, CHUNK_ROWS), bytes: int(2, MAX_CHUNK_EXPANDED), data: text(MAX_CHUNK_EXPANDED * 2) });
+export const chunkDecoder: D<RawChunk> = obj<RawChunk>({ digest, first: int(1, MAX_DECISIONS), count: int(1, CHUNK_ROWS), bytes: int(2, MAX_CHUNK_EXPANDED), data: text(MAX_CHUNK_EXPANDED * 2) });
 const branchDecoder: D<RawBranch> = obj<RawBranch>({
   branchId: localId, name: text(160), parent: nullable(obj<{ branchId: string; cursor: Cursor }>({ branchId: localId, cursor: cursorDecoder })),
   boundary: boundaryDecoder, chunks: arr(digest, Math.ceil(MAX_DECISIONS / CHUNK_ROWS)),
@@ -317,7 +326,7 @@ const envelopeDecoder: D<RawEnvelope> = obj<RawEnvelope>({
   summary: summaryDecoder, scenarioSnapshot: nullable(obj<{ contentHash: string; text: string }>({ contentHash: digest, text: text(MAX_SCENARIO_TEXT) })),
 });
 
-function asPortable(error: unknown, path: string): PortableError {
+export function asPortable(error: unknown, path: string): PortableError {
   if (error instanceof PortableError) return error;
   if (error instanceof DecodeError) return new PortableError("malformed", error.path, error.reason);
   if (error instanceof CanonicalError) return new PortableError("malformed", path, error.message);
@@ -385,9 +394,9 @@ export function decodeTree(bytes: Uint8Array): DecodedTree {
     if (b.boundary.cursor[0] !== b.boundary.index) throw new PortableError("sequence", `${path}.boundary`, "cursor index differs from the boundary index");
     for (const ref of b.chunks) {
       const cached = expandedRows.get(ref);
-      const chunkRows = cached ?? expandChunk(chunkById.get(ref), `chunks.${ref.slice(0, 12)}`);
-      expandedRows.set(ref, chunkRows);
-      rows.push(...chunkRows);
+      const expandedChunk = cached ?? expandChunk(chunkById.get(ref), `chunks.${ref.slice(0, 12)}`);
+      expandedRows.set(ref, expandedChunk);
+      rows.push(...expandedChunk);
     }
     const prefixes = [p0];
     let prefix = p0;
@@ -404,7 +413,7 @@ export function decodeTree(bytes: Uint8Array): DecodedTree {
   return { rootId: env.rootId, start, p0, branches, summary: env.summary, scenarioSnapshot: env.scenarioSnapshot, identity };
 }
 
-function expandChunk(c: RawChunk | undefined, path: string): readonly PortableRow[] {
+export function expandChunk(c: RawChunk | undefined, path: string): readonly PortableRow[] {
   if (c === undefined) throw new PortableError("sequence", path, "missing chunk");
   const compressed = fromBase64url(c.data, `${path}.data`);
   const expanded = inflateExactly(compressed, c.bytes, path);

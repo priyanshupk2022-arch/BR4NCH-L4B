@@ -106,7 +106,7 @@ export interface ContentRecord {
 export interface ImportRecord {
   readonly format: 1;
   readonly key: string;
-  readonly kind: "tree" | "scenario" | "pack";
+  readonly kind: "tree" | "scenario" | "pack" | "moment";
   readonly target: string;
   readonly importedAt: number;
 }
@@ -142,7 +142,33 @@ export interface ExposureLedger {
   readonly firstAt: number;
 }
 
-export type PracticeRecord = SeatLedger | DailyLedger | ExposureLedger;
+/**
+ * Typed measures of one finished branch (04 §6 "Typed measures and rank", AC-26). Rank uses the
+ * distinct (incident, seed, seat) set, independent of branch or run IDs and content re-import.
+ */
+export interface MeasureLedger {
+  readonly format: 1;
+  readonly key: string;
+  readonly kind: "measure";
+  readonly runId: string;
+  readonly branchId: string;
+  readonly seat: Seat;
+  readonly incidentId: string;
+  readonly contentHash: string;
+  readonly seed: string;
+  /** The finished case was a release-reviewed file. Private and imported cases are practice feedback only. */
+  readonly reviewed: boolean;
+  readonly outcome: string;
+  /** Ticks from onset to the first qualifying restored pair, null when not restored. */
+  readonly ttrTicks: number | null;
+  /** Ticks to the first delivered scoped status update, null when none was delivered. */
+  readonly firstUpdateTicks: number | null;
+  readonly verifiedCause: boolean;
+  readonly tick: number;
+  readonly finishedAt: number;
+}
+
+export type PracticeRecord = SeatLedger | DailyLedger | ExposureLedger | MeasureLedger;
 
 /** Everything one accepted command (or a retry of the unsaved tail) writes in one transaction. */
 export interface CommitPlan {
@@ -316,7 +342,7 @@ export const contentRecord: D<ContentRecord> = obj<ContentRecord>({
 });
 
 export const importRecord: D<ImportRecord> = obj<ImportRecord>({
-  format: literal(1), key: digest, kind: oneOf(["tree", "scenario", "pack"] as const), target: text(96), importedAt: time,
+  format: literal(1), key: digest, kind: oneOf(["tree", "scenario", "pack", "moment"] as const), target: text(96), importedAt: time,
 });
 
 const seatLedger: D<SeatLedger> = obj<SeatLedger>({
@@ -331,12 +357,20 @@ const exposureLedger: D<ExposureLedger> = obj<ExposureLedger>({
   format: literal(1), key: text(160), kind: literal("exposure"), contentHash: digest, seed: text(10), via: oneOf(["reference-play", "fork"] as const), firstAt: time,
 });
 
+const nullableTick: D<number | null> = nullable(tick);
+const measureLedger: D<MeasureLedger> = obj<MeasureLedger>({
+  format: literal(1), key: text(160), kind: literal("measure"), runId: localId, branchId: localId, seat: seatDecoder, incidentId: text(64),
+  contentHash: digest, seed: text(10), reviewed: bool, outcome: text(32), ttrTicks: nullableTick, firstUpdateTicks: nullableTick,
+  verifiedCause: bool, tick, finishedAt: time,
+});
+
 export const practiceRecord: D<PracticeRecord> = (v, path) => {
   const kind = typeof v === "object" && v !== null && !Array.isArray(v) ? (v as { readonly kind?: Json }).kind : undefined;
   if (kind === "seat") return seatLedger(v, path);
   if (kind === "daily") return dailyLedger(v, path);
   if (kind === "exposure") return exposureLedger(v, path);
-  return fail(`${path}.kind`, "expected seat, daily or exposure");
+  if (kind === "measure") return measureLedger(v, path);
+  return fail(`${path}.kind`, "expected seat, daily, exposure or measure");
 };
 
 /** Decode one stored value; a failure becomes a named problem, never a silent drop. */
@@ -392,6 +426,7 @@ export function checkpointIndicesDue(from: number, to: number): readonly number[
 export function practiceKey(kind: "seat", seat: Seat): string;
 export function practiceKey(kind: "daily", date: string, seat: Seat): string;
 export function practiceKey(kind: "exposure", contentHash: string, seed: string): string;
-export function practiceKey(kind: "seat" | "daily" | "exposure", a: string, b?: string): string {
+export function practiceKey(kind: "measure", runId: string, branchId: string): string;
+export function practiceKey(kind: "seat" | "daily" | "exposure" | "measure", a: string, b?: string): string {
   return b === undefined ? `${kind}:${a}` : `${kind}:${a}:${b}`;
 }

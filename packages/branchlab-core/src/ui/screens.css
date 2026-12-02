@@ -300,7 +300,32 @@
 .pm-list__row[aria-current="true"] { box-shadow: inset var(--focus-line) 0 0 var(--ink); padding-inline-start: var(--sp-3); background: var(--selection); }
 .pm-list__label { overflow-wrap: anywhere; }
 .pm-list__actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.bl-table.pm-diff__table td.bl-num { white-space: normal; overflow-wrap: break-word; }
+.pm-diff__table tbody th { min-inline-size: 10rem; }
 .pm-diff__facts { list-style: none; display: grid; gap: var(--sp-2); margin-block-end: var(--sp-3); }
+.pm-facts { list-style: none; display: grid; gap: var(--sp-1); margin: var(--sp-1) 0 var(--sp-2); padding-inline-start: var(--sp-3); border-inline-start: var(--hairline) solid var(--rule); }
+.pm-facts li { overflow-wrap: anywhere; }
+.pm-facts__inspect { justify-self: start; text-align: start; }
+.pm-subhead { margin-block: var(--sp-5) var(--sp-2); font-size: var(--type-section); }
+.pm-open { list-style: none; display: grid; gap: var(--sp-2); }
+.pm-open li { overflow-wrap: anywhere; }
+.pm-practice { margin-block: var(--sp-5) var(--sp-3); display: grid; gap: var(--sp-2); }
+.pm-practice__single { font-family: var(--type-data); font-variant-numeric: tabular-nums; }
+.pm-rename { margin-block-start: var(--sp-3); display: grid; gap: var(--sp-1); }
+.pm-rename input { min-inline-size: 0; inline-size: min(100%, 20rem); min-block-size: var(--target); }
+.pm-tree { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+.pm-lanes { margin: 0; max-block-size: 24rem; overflow: auto; }
+.pm-lanes svg { display: block; fill: none; stroke: var(--ink); stroke-width: 2; }
+.pm-lanes__stem { stroke: var(--ink); }
+.pm-lanes__child { stroke: var(--state-fork-active); stroke-dasharray: 4 3; }
+.pm-lanes__junction { stroke: var(--state-fork-active); }
+.pm-lanes__rail { stroke: var(--state-fork-active); }
+.pm-lanes__node rect { fill: var(--ink); stroke: none; }
+.pm-lanes__ring { stroke: var(--focus); stroke-width: 2; }
+.pm-link { overflow-wrap: anywhere; }
+.pm-forkbar { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--pad-phone); background: var(--selection); box-shadow: inset var(--focus-line) 0 0 var(--ink); margin-block-end: var(--sp-3); }
+.pm-forkbar__who { margin: 0; overflow-wrap: anywhere; }
+.pm-forkbar__actions { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
 .pm-card__title { margin-block-start: var(--sp-6); }
 .pm-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
 .pm-card__board {
@@ -380,7 +405,7 @@
   .pm-diff__table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .pm-diff__table tr { display: grid; grid-template-columns: minmax(0, 1fr); padding-block: var(--sp-2); border-block-start: var(--hairline) solid var(--rule-soft); }
   .pm-diff__table th, .pm-diff__table td { border: 0; padding: var(--sp-1) 0; text-align: start; white-space: normal; }
-  .pm-diff__table td { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); }
+  .pm-diff__table td { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, max-content); gap: var(--sp-3); overflow-wrap: anywhere; }
   .pm-diff__table td::before { content: attr(data-label); color: var(--ink-secondary); font-family: var(--type-ui); font-size: var(--type-label); overflow-wrap: anywhere; }
 }
 
