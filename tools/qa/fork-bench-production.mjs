@@ -12,7 +12,8 @@
  * presses the focused control, checks the child's receipt and that the parent is unchanged.
  * The first round is warm-up (lazy chunks, JIT) and is reported separately, never mixed in.
  * Exit 1 if hot p95 or worst observed reaches 16 ms, or fewer than 30 hot samples were taken
- * (V2, restored as a strict gate in M9: .kiro/specs/08-milestone-9/design.md).
+ * (V2, restored as a strict gate in M9: .kiro/specs/08-milestone-9/design.md). The CPU throttle
+ * is calibrated to the runner (see calibratedRate) and logged with the CPU model and ratio.
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -25,7 +26,58 @@ import { computeBuildId } from "../edition/inventory.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const BUDGET_MS = 16;
-const THROTTLE = 4;
+/**
+ * Calibrated CPU throttle (V2 on heterogeneous runners, design.md "V2 calibration"). The 4× rate
+ * was set on the reference host. Before throttling, the bench times a fixed main-thread workload
+ * (script + style/layout) unthrottled in the same page and applies
+ *   rate = clamp(4 × REFERENCE_MS / measuredMs, 2, 8)
+ * so a slower runner gets less extra slowdown and a faster one more, simulating the same device.
+ * The 2× floor means a regression can never be hidden by calibration; both gates stay strict.
+ */
+const REFERENCE_RATE = 4;
+/** Workload median on the reference host (Xeon Platinum 8488C, Chromium 141 headless shell, where 4× was set in M8): 6 contexts, 7.60–8.50 ms. */
+const REFERENCE_MS = 7.7;
+const MIN_RATE = 2;
+const MAX_RATE = 8;
+
+/** Fixed main-thread workload, unthrottled: median of 15 runs after 5 warm-ups (ms). */
+export function calibrationWorkload() {
+  const once = () => {
+    const t0 = performance.now();
+    const rows = [];
+    for (let i = 0; i < 4000; i += 1) rows.push({ id: `row-${String(i)}`, n: (i * 2654435761) % 1000003, tags: [i % 7, i % 11, i % 13] });
+    const text = JSON.stringify(rows);
+    const back = JSON.parse(text);
+    back.sort((a, b) => a.n - b.n);
+    let h = 0;
+    for (let i = 0; i < text.length; i += 1) h = (Math.imul(h, 31) + text.charCodeAt(i)) | 0;
+    const host = document.createElement("div");
+    host.style.cssText = "position:absolute;left:0;top:0;width:1200px;visibility:hidden";
+    for (let i = 0; i < 600; i += 1) {
+      const d = document.createElement("div");
+      d.className = "calibration-row";
+      d.textContent = `${back[i].id} ${String(h & 255)}`;
+      d.style.cssText = `display:flex;padding:${String(i % 5)}px;width:${String(300 + (i % 400))}px`;
+      host.appendChild(d);
+    }
+    document.body.appendChild(host);
+    let total = 0;
+    for (const el of host.children) total += el.getBoundingClientRect().height;
+    host.remove();
+    return { ms: performance.now() - t0, total };
+  };
+  for (let i = 0; i < 5; i += 1) once();
+  const xs = [];
+  for (let i = 0; i < 15; i += 1) xs.push(once().ms);
+  xs.sort((a, b) => a - b);
+  return xs[7];
+}
+
+export function calibratedRate(measuredMs, referenceMs = REFERENCE_MS) {
+  if (!(measuredMs > 0) || !(referenceMs > 0)) throw new Error(`calibration failed: measured ${String(measuredMs)} ms, reference ${String(referenceMs)} ms`);
+  const raw = (REFERENCE_RATE * referenceMs) / measuredMs;
+  return { raw, rate: Math.round(Math.min(MAX_RATE, Math.max(MIN_RATE, raw)) * 100) / 100 };
+}
 const PORT = 4191;
 const SITE = `http://127.0.0.1:${String(PORT)}/renamed-project-path/`;
 
@@ -197,6 +249,11 @@ export async function runProductionBench() {
     await context.addInitScript(instrument);
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
+    // Calibrate on a blank document so the workload sees no application styles, as on the reference host.
+    await page.setContent("<!doctype html><html><body><h1>calibration</h1></body></html>");
+    const measuredMs = await page.evaluate(calibrationWorkload);
+    const { raw, rate: THROTTLE } = calibratedRate(measuredMs);
+    console.log(`calibration: ${cpus()[0]?.model ?? "unknown cpu"} · workload median ${measuredMs.toFixed(2)} ms vs reference ${REFERENCE_MS.toFixed(2)} ms (ratio ${(measuredMs / REFERENCE_MS).toFixed(3)}) · rate 4 × ${REFERENCE_MS.toFixed(2)} / ${measuredMs.toFixed(2)} = ${raw.toFixed(2)}× → applied ${THROTTLE.toFixed(2)}× (bounds ${String(MIN_RATE)}–${String(MAX_RATE)}×)`);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
     const version = browser.version();
     const warm = [];
@@ -219,7 +276,7 @@ export async function runProductionBench() {
     const h = stats(hot);
     const w = stats(warm);
     const fmt = (x) => `${x.toFixed(3)}ms`;
-    console.log(`host: ${platform()} ${release()} · ${cpus()[0]?.model ?? "unknown cpu"} × ${String(cpus().length)} · Chromium ${version} · 1280×800 · ${String(THROTTLE)}× CPU throttle`);
+    console.log(`host: ${platform()} ${release()} · ${cpus()[0]?.model ?? "unknown cpu"} × ${String(cpus().length)} · Chromium ${version} · 1280×800 · ${THROTTLE.toFixed(2)}× calibrated CPU throttle`);
     console.log(`hot fork (input event → focused usable control of the new branch): n=${String(h.n)} p50=${fmt(h.p50)} p95=${fmt(h.p95)} worst=${fmt(h.worst)}`);
     console.log(`warm-up round (separate, not in the hot sample): n=${String(w.n)} p50=${fmt(w.p50)} p95=${fmt(w.p95)} worst=${fmt(w.worst)}`);
     console.log(`raw hot samples (ms): ${hot.map((x) => x.toFixed(2)).join(" ")}`);

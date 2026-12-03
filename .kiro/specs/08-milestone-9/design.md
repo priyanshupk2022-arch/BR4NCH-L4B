@@ -53,6 +53,15 @@ M8 deferred strict worst < 16 ms until the session host moved off the main threa
 
 Both attempts reached the target, so the session host stays in the page: moving it into a worker would change every M5–M8 path without further headroom need. The bench now fails on worst ≥ 16 ms again.
 
+## V2 calibration on heterogeneous runners (founder decision, option b)
+
+CI run 46939476832 (AMD EPYC 9V74) passed V2 with hot p95 10.1 ms and worst 14.2 ms. Run 46946594670 (AMD EPYC 7763) ran the same code with a docs-only change and failed: p50 15.2 ms, p95 22.9 ms, worst 36.6 ms. The engine bench there was about 1.3× slower too. A fixed 4× throttle simulates a different device on each runner.
+
+- Before throttling, the bench times a fixed main-thread workload unthrottled on a blank document in the same browser. The workload builds JSON, sorts it, hashes a string and lays out 600 rows. It reports the median of 15 runs after 5 warm-ups.
+- `rate = clamp(4 × REFERENCE_MS / measuredMs, 2, 8)` with `REFERENCE_MS = 7.7`. That value is the workload median on the M8/M9 reference host (Xeon Platinum 8488C, Chromium 141 headless shell), measured in 6 contexts at 7.60–8.50 ms, where the 4× rate was set.
+- The 2× floor means calibration can never remove more than half the reference slowdown, so a genuine regression still fails. The 8× cap bounds very fast hosts. A non-positive or NaN measurement fails the bench.
+- The bench logs the CPU model, the measured workload, the ratio to the reference, the raw and applied rate, and the bounds. Both gates stay strict: hot p95 < 16 ms and worst observed < 16 ms.
+
 ## Deferred, not claimed
 
 - Human evidence (six newcomer trials, practitioner review, outside-contributor trial, founder screen review, screen-reader passes, live BYOK smoke) cannot be produced by CI. `check:release` lists each missing record; `check:release -- --tag` blocks a v1 tag until they exist.
