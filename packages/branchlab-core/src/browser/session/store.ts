@@ -8,6 +8,8 @@
  * device transaction completes; only then is it "Saved on device". A failed write switches the
  * installation to session-only, keeps the full tree in memory and keeps Export replay in reach.
  */
+import { ATTEMPT_FORMAT, ATTEMPT_VERSION, AttemptError, attemptStart, cohortTuple, encodeAttempt, replayAttempt } from "../../cloud/attempt.ts";
+import type { AttemptEnvelope, CohortTuple } from "../../cloud/attempt.ts";
 import type { Json } from "../../contracts/canonical.ts";
 import { CanonicalError, encodeUtf8, hashJson, isJsonObject, parseCanonicalJson } from "../../contracts/canonical.ts";
 import { commandIdentity } from "../../contracts/command.ts";
@@ -74,6 +76,11 @@ export interface SessionDeps {
   readonly openDevice: () => Promise<LocalStore>;
   /** Cooperative batching for long in-process work such as admission. */
   readonly yieldToHost: () => Promise<void>;
+  /**
+   * Yield before a device commit. The browser waits for an idle period so checkpoint hashing and
+   * structured cloning never delay the next accepted input (V2); "Saved" still waits for commit.
+   */
+  readonly yieldForDisk: () => Promise<void>;
 }
 
 export type StorageMode = "opening" | "device" | "session-only";
@@ -296,6 +303,7 @@ export class SessionStore {
   private readonly listeners = new Set<() => void>();
   private readonly feeds = new Map<string, { readonly projection: SeatProjection; readonly rows: number; readonly state: FeedState }>();
   private openPromise: Promise<void> | null = null;
+  private dailyCache: { readonly date: string; readonly choice: DailyChoice | null } | null = null;
   /** Unchanged branches keep their snapshot object, so publishing after one fork stays O(changed). */
   private readonly branchCache = new Map<string, { head: Boundary; rows: number; name: string; state: Durability; durable: string | null; lost: string | null; parentName: string | null; snapshot: BranchSnapshot }>();
 
@@ -532,8 +540,13 @@ export class SessionStore {
   }
 
   daily(date = this.deps.utcDate()): DailyChoice | null {
+    // The choice is a pure function of the bundled catalogue and the UTC date; hashing it on every render costs fork latency.
+    const cached = this.dailyCache;
+    if (cached !== null && cached.date === date) return cached.choice;
     const pair = findDailyPair(this.deps.catalogue.items, (i) => i.receipt.review === "reviewed");
-    return pair === null ? null : chooseDaily(pair, date);
+    const choice = pair === null ? null : chooseDaily(pair, date);
+    this.dailyCache = { date, choice };
+    return choice;
   }
 
   // ------------------------------------------------------------ entries
@@ -669,6 +682,40 @@ export class SessionStore {
     return receipt;
   }
 
+  /**
+   * The consented Daily submission of a finished, unexposed first attempt (03 §5 "Entry and
+   * consent"). Built from the root branch's accepted inputs and the local first-attempt ledger;
+   * nothing leaves the device until the caller submits these exact bytes.
+   */
+  dailyAttempt(branchId: string, requestId: string): { readonly bytes: Uint8Array; readonly envelope: AttemptEnvelope; readonly cohort: CohortTuple } | { readonly ineligible: string } {
+    const run = this.runOfBranch(branchId);
+    const branch = run?.session.branches.get(branchId);
+    if (run === undefined || branch === undefined) return { ineligible: "This branch is not open in this tab." };
+    const start = run.record.start;
+    const date = start[12];
+    if (run.record.mode !== "daily" || date === null) return { ineligible: "Only a standard Daily attempt can be submitted; practice runs compare locally." };
+    if (branch.parent !== null) return { ineligible: "A fork is practice. Only the original unbranched first attempt can be submitted." };
+    if (branch.head.state.terminal === null) return { ineligible: "Finish the run first. An unfinished attempt keeps its local measures." };
+    const ledger = dailyLedger(this.practice, date, start[9]);
+    const firstAttempt = ledger !== undefined && ledger.firstRunId === run.record.runId;
+    if (!firstAttempt) return { ineligible: `This is not the first ${start[9] === "ops" ? "OpsArena" : "TalkTrack"} Daily attempt recorded on this device for ${date}.` };
+    if (ledger.exposed) return { ineligible: "An alternate future or reference play was seen before this attempt finished." };
+    try {
+      const replay = replayAttempt(run.session.compiled, start, branch.rows);
+      const envelope: AttemptEnvelope = {
+        format: ATTEMPT_FORMAT, version: ATTEMPT_VERSION, requestId, start: attemptStart(start),
+        rows: branch.rows.map((r) => [r.index, r.issueTick, r.verb, r.args] as const),
+        boundary: { index: branch.rows.length, digest: branch.head.digest }, claimed: replay.digest,
+        facts: { firstAttempt: true, exposure: [] },
+      };
+      return { bytes: encodeAttempt(envelope), envelope, cohort: cohortTuple(envelope.start) };
+    } catch (error) {
+      if (error instanceof AttemptError) return { ineligible: error.message };
+      if (error instanceof EngineFault) return { ineligible: `This run cannot be replayed for verification: ${error.message}` };
+      throw error;
+    }
+  }
+
   /** Fork a new branch from an indexed boundary of an existing one. */
   fork(branchId: string, expectedHead: string, cursor: Cursor, requestId: string): CommandResponse {
     const run = this.runOfBranch(branchId);
@@ -739,7 +786,7 @@ export class SessionStore {
     const after = this.queue.then(() => undefined, (error: unknown) => {
       this.announce(`Saving stopped unexpectedly: ${message(error)}`);
     });
-    this.queue = after.then(() => this.deps.yieldToHost()).then(() => this.flush(runId));
+    this.queue = after.then(() => this.deps.yieldForDisk()).then(() => this.flush(runId));
   }
 
   /** Resolves when every scheduled commit has finished (for tests and navigation guards). */

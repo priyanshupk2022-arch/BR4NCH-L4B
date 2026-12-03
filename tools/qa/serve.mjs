@@ -7,9 +7,12 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** Serve each build under an arbitrary renamed subdirectory to prove the relative base. */
 export const MOUNT = "/renamed-project-path/";
 export const SHELL_MOUNT = "/renamed-qa-shell/";
+/** Local acceptance deployment (07 M9): the same site built with the optional adapters pointed at the local gateway. */
+export const HOSTED_MOUNT = "/hosted-acceptance/";
 const MOUNTS = [
   [MOUNT, join(repo, "dist")],
   [SHELL_MOUNT, join(repo, "dist-shell")],
+  [HOSTED_MOUNT, join(repo, "dist-hosted")],
 ];
 const port = Number(process.env["PORT"] ?? 4173);
 const TYPES = {

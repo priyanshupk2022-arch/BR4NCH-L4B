@@ -5,7 +5,7 @@
  * and Compare with are named separately. Browsing is free; only Fork creates a branch.
  */
 import { useEffect, useId, useRef, useState } from "react";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { clock } from "../format.ts";
 import { CARD_ACCENT, CARD_EDGE, FORK_CONNECTOR, cancelMark, playOnce } from "../motion.ts";
 import { Axes } from "../postmortem/Axes.tsx";
@@ -34,6 +34,9 @@ export interface PostmortemProps {
   readonly onIntent: (intent: PostmortemIntent) => void;
   readonly headingRef: Ref<HTMLHeadingElement>;
   readonly status: string;
+  /** Optional hosted services, composed by the caller (memoized so a fork does not redraw the debrief). */
+  readonly community?: ReactNode;
+  readonly hostedShare?: ReactNode;
 }
 
 function branchName(branches: readonly BranchView[], id: string): string {
@@ -174,7 +177,7 @@ function RenameForm({ branch, onRename }: { readonly branch: BranchView; readonl
   );
 }
 
-export function Postmortem({ view, onIntent, headingRef, status }: PostmortemProps) {
+export function Postmortem({ view, onIntent, headingRef, status, community, hostedShare }: PostmortemProps) {
   const ids = useId();
   const live = view.live;
   const [selected, setSelected] = useState(view.selectedNodeId);
@@ -256,6 +259,7 @@ export function Postmortem({ view, onIntent, headingRef, status }: PostmortemPro
                 )}
               </p>
               <Practice view={live.practice} />
+              {community ?? null}
             </>
           )}
           <p>
@@ -418,6 +422,7 @@ export function Postmortem({ view, onIntent, headingRef, status }: PostmortemPro
                   </StateLabel>
                 </p>
               )}
+              {hostedShare ?? null}
             </>
           )}
         </section>

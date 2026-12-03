@@ -12,6 +12,7 @@ import type { OpsIntent } from "@branchlab/opsarena";
 import { TalkTrackScreen } from "@branchlab/talktrack";
 import type { TalkIntent } from "@branchlab/talktrack";
 import { Shell, liveHandleCount, resetShownMotion } from "@branchlab/core/ui";
+import type { MakerView } from "@branchlab/core/ui";
 import { Launcher, Maker, Postmortem, Shared, Verification } from "@branchlab/core/ui/screens";
 import type { MakerIntent, PostmortemIntent, SharedIntent, VerificationIntent } from "@branchlab/core/ui/screens";
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
@@ -119,8 +120,28 @@ function renderScreen(fixture: Fixture, onIntent: (intent: AnyIntent) => void, h
         />
       );
     case "maker":
-      return <Maker view={fixture.view} onIntent={onIntent} headingRef={headingRef} status={status} />;
+      return <ShellMaker view={fixture.view} onIntent={onIntent} headingRef={headingRef} status={status} />;
   }
+}
+
+/**
+ * The product's Maker route hands the key to its direct adapter; the QA shell has no adapter, so
+ * it records only whether a key is held (never the key) to exercise the same screen states.
+ */
+function ShellMaker({ view, onIntent, headingRef, status }: { readonly view: MakerView; readonly onIntent: (intent: MakerIntent) => void; readonly headingRef: Ref<HTMLHeadingElement>; readonly status: string }) {
+  const [held, setHeld] = useState(view.keyHeld);
+  return (
+    <Maker
+      view={{ ...view, keyHeld: held }}
+      headingRef={headingRef}
+      status={status}
+      onIntent={(intent) => {
+        if (intent.kind === "use-key") setHeld(true);
+        else if (intent.kind === "clear-key") setHeld(false);
+        else onIntent(intent);
+      }}
+    />
+  );
 }
 
 function NotFound({ hash, headingRef }: { readonly hash: string; readonly headingRef: Ref<HTMLHeadingElement> }) {

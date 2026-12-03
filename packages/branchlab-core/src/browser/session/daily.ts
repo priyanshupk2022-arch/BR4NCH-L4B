@@ -5,9 +5,8 @@
  * seat, so both seats share it. A run records its date and edition in its start tuple and stays
  * pinned to them through midnight.
  */
-import { hashJson, jcsBytes, sha256 } from "../../contracts/canonical.ts";
+import { dailyIndex, editionDigest } from "../../cloud/daily.ts";
 import type { Seat } from "../../contracts/scenario.ts";
-import { ENGINE_VERSION, RULES_DIGEST } from "../../engine/rules.ts";
 import type { CatalogueItem } from "../catalogue.ts";
 
 export interface DailyPair {
@@ -44,27 +43,11 @@ function ascii(a: string, b: string): number {
 
 /** Digest of the immutable daily edition: pair, ordered starts, both content hashes and the rules tuple. */
 export function dailyEditionDigest(incidentId: string, starts: readonly { readonly id: string; readonly seed: string }[], ops: CatalogueItem, talk: CatalogueItem): string {
-  return hashJson([
-    "branchlab-daily-edition-v1",
-    incidentId,
-    starts.map((s) => [s.id, s.seed]),
-    [ops.contentHash, talk.contentHash],
-    ENGINE_VERSION,
-    RULES_DIGEST,
-    ops.compiled.doc.generatorVersion,
-    ops.compiled.doc.rubricVersion,
-    "standard",
-    "standard",
-  ]);
+  const side = (i: CatalogueItem) => ({ contentHash: i.contentHash, generatorVersion: i.compiled.doc.generatorVersion, rubricVersion: i.compiled.doc.rubricVersion });
+  return editionDigest(incidentId, starts, side(ops), side(talk));
 }
 
-/** 04 §7: first four SHA-256 bytes of JCS ["branchlab-daily-v1", editionDigest, date], big-endian, mod n. */
-export function dailyIndex(editionDigest: string, date: string, n: number): number {
-  if (!Number.isSafeInteger(n) || n < 1) throw new RangeError("a daily edition needs at least one start");
-  const d = sha256(jcsBytes(["branchlab-daily-v1", editionDigest, date]));
-  const word = ((d[0] ?? 0) * 2 ** 24) + ((d[1] ?? 0) << 16) + ((d[2] ?? 0) << 8) + (d[3] ?? 0);
-  return word % n;
-}
+export { dailyIndex };
 
 /**
  * The connected pair for the Daily: the first incident (ASCII order) that has exactly one admitted

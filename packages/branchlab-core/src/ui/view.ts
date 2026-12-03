@@ -680,7 +680,8 @@ export interface PostmortemView {
 /* ---------- S6 Shared and retired ---------- */
 
 export interface SharedView {
-  readonly state: "verified" | "expired-summary" | "retired";
+  /** loading: hosted record being read; service-unavailable: the summary only, with import and a manual retry. */
+  readonly state: "verified" | "expired-summary" | "retired" | "loading" | "service-unavailable";
   readonly heading: string;
   readonly seatTitle: string;
   readonly seed: number;

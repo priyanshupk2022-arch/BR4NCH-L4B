@@ -344,7 +344,10 @@ function zeroGateNeverCertifies(c: CompiledScenario, start: StartTuple, seat: Se
   return true;
 }
 
-export function validateSolvability(c: CompiledScenario, startId: Id, limits: BudgetLimits = DEFAULT_LIMITS, fileMeter?: Meter): SolvabilityVerdict {
+/** Gate stage being entered (04 §10): 2 baseline, 3 policies, 4 difference/ablation, 5 trap/repair/controls, 6 repeat. */
+export type GateStage = 2 | 3 | 4 | 5 | 6;
+
+export function validateSolvability(c: CompiledScenario, startId: Id, limits: BudgetLimits = DEFAULT_LIMITS, fileMeter?: Meter, onStage?: (stage: GateStage) => void): SolvabilityVerdict {
   const seat = c.doc.seat;
   const witness: WitnessSet | undefined = c.doc.witnesses.find((w) => w.start === startId);
   const file = fileMeter ?? new Meter(limits);
@@ -358,6 +361,7 @@ export function validateSolvability(c: CompiledScenario, startId: Id, limits: Bu
   };
   try {
     // Stage 2: inaction baseline.
+    onStage?.(2);
     for (const inp of witness.baseline.inputs) {
       if (inp.verb !== "wait" && inp.verb !== "diagnose" && inp.verb !== "finish") throw new StageFailure("baseline", `baseline input "${inp.verb}" is not a wait, diagnosis or finish`);
     }
@@ -385,6 +389,7 @@ export function validateSolvability(c: CompiledScenario, startId: Id, limits: Bu
     }
 
     // Stage 3: both policies.
+    onStage?.(3);
     const runs = new Map<TraceName, TraceRun>();
     for (const name of ["policyA", "policyB"] as const) {
       next();
@@ -403,6 +408,7 @@ export function validateSolvability(c: CompiledScenario, startId: Id, limits: Bu
     if (runA === undefined || runB === undefined) throw new StageFailure("policies", "missing policy run");
 
     // Stage 4: material difference and necessary-route ablations.
+    onStage?.(4);
     const qualTick = (r: TraceRun): number => (seat === "ops" ? r.firstQualification ?? r.state.tick : r.state.terminal?.tick ?? r.state.tick);
     const classesA = changeClasses(c, runA, seat, qualTick(runA));
     const classesB = changeClasses(c, runB, seat, qualTick(runB));
@@ -424,6 +430,7 @@ export function validateSolvability(c: CompiledScenario, startId: Id, limits: Bu
     }
 
     // Stage 5: trap, repair and negative controls.
+    onStage?.(5);
     next();
     const trap = runTrace(c, start, "trap", witness.trap, meter);
     const firstAction = witness.trap.inputs.find((inp) => inp.verb !== "wait");
@@ -482,6 +489,7 @@ export function validateSolvability(c: CompiledScenario, startId: Id, limits: Bu
     runs.set("repair", repair);
 
     // Stage 6: repeat every submitted trace from zero and compare ordered digests.
+    onStage?.(6);
     const repeat: { name: TraceName; digest: string; equal: boolean }[] = [];
     for (const name of ["baseline", "policyA", "policyB", "trap", "repair", "stale", "falseClose"] as const) {
       next();

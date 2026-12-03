@@ -6,7 +6,7 @@
 import type { BudgetLimits } from "../engine/budget.ts";
 import { DEFAULT_LIMITS, Meter } from "../engine/budget.ts";
 import type { CompiledScenario } from "../engine/model.ts";
-import type { SolvabilityVerdict } from "../engine/validateSolvability.ts";
+import type { GateStage, SolvabilityVerdict } from "../engine/validateSolvability.ts";
 import { validateSolvability } from "../engine/validateSolvability.ts";
 import { compileScenario } from "./compile.ts";
 import { parseFailure, parseScenarioBytes } from "./parse.ts";
@@ -43,7 +43,7 @@ export interface AdmissionStep {
  * The admission gate as a sequence of per-start steps, so an interactive host can yield between
  * starts (03 §4 cooperative batching). Same stages, budgets and verdicts as `admitScenario`.
  */
-export function* admissionSteps(bytes: Uint8Array, limits: BudgetLimits = DEFAULT_LIMITS): Generator<AdmissionStep, Admission, void> {
+export function* admissionSteps(bytes: Uint8Array, limits: BudgetLimits = DEFAULT_LIMITS, onStage?: (startId: string, stage: GateStage) => void): Generator<AdmissionStep, Admission, void> {
   const compiled = compileBytes(bytes);
   if (!compiled.ok) return { status: "rejected", stage: compiled.stage, path: compiled.path, reason: compiled.reason, contentHash: compiled.contentHash, verdicts: [] };
   const c = compiled.compiled;
@@ -54,7 +54,7 @@ export function* admissionSteps(bytes: Uint8Array, limits: BudgetLimits = DEFAUL
     const start = starts[k];
     if (start === undefined) break;
     yield { startId: start.id, index: k, total: starts.length };
-    const verdict = validateSolvability(c, start.id, limits, file);
+    const verdict = validateSolvability(c, start.id, limits, file, onStage === undefined ? undefined : (stage) => onStage(start.id, stage));
     verdicts.push(verdict);
     if (verdict.status === "fail") {
       return { status: "rejected", stage: "solvability", path: `${start.id}:${verdict.path}`, reason: verdict.condition, contentHash: c.contentHash, verdicts };

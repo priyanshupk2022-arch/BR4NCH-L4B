@@ -14,7 +14,14 @@ const dist = join(root, "dist");
  * Literal strings embedded by React and DOM namespaces, plus the two URLs inside the verbatim
  * SIL OFL notice text that 06b §2 requires in the credits. They are never fetched.
  */
+/**
+ * M9 ships the BYOK Maker's single allowlisted provider origin (03 §7). It is a literal in the
+ * lazily loaded Maker code that the browser contacts only after a held key and a confirmed submit;
+ * the next test confines it to that chunk.
+ */
+const PROVIDER_ORIGIN = "https://generativelanguage.googleapis.com";
 const ALLOWED_LITERALS = [
+  PROVIDER_ORIGIN,
   "https://react.dev/errors/",
   "http://www.w3.org/1998/Math/MathML",
   "http://www.w3.org/1999/xlink",
@@ -112,9 +119,25 @@ describe("built edition (runs the real build first)", () => {
   it("keeps visual fixtures, the fixture switch and the QA hook out of the release editions", () => {
     const release = [readFileSync(join(dist, "offline", "branchlab.html"), "utf8"), ...manifest.files.filter((f) => f.path.endsWith(".js")).map((f) => readFileSync(join(dist, f.path), "utf8"))];
     for (const text of release) {
-      for (const marker of ["Visual fixture", "recorded projection", "__branchlabQa", "QA shell", "ops-0000-entry", "talk-0430-receipt", "break-ops", "generativelanguage.googleapis.com"]) {
+      for (const marker of ["Visual fixture", "recorded projection", "__branchlabQa", "QA shell", "ops-0000-entry", "talk-0430-receipt", "break-ops"]) {
         expect(text.includes(marker), marker).toBe(false);
       }
+    }
+  });
+
+  it("confines the provider origin to the lazily loaded Maker chunk and keeps every hosted URL unconfigured", () => {
+    const scripts = manifest.files.filter((f) => f.path.endsWith(".js"));
+    const carrying = scripts.filter((f) => readFileSync(join(dist, f.path), "utf8").includes("generativelanguage.googleapis.com")).map((f) => f.path);
+    expect(carrying).toHaveLength(1);
+    expect(carrying[0]).toMatch(/^assets\/maker-[A-Za-z0-9_-]+\.js$/);
+    const index = readFileSync(join(dist, "index.html"), "utf8");
+    const entry = /<script type="module"[^>]*src="\.\/(assets\/index-[^"]+\.js)"/.exec(index)?.[1] ?? "";
+    expect(entry).not.toBe("");
+    expect(readFileSync(join(dist, entry), "utf8")).not.toContain("generativelanguage.googleapis.com");
+    for (const f of scripts) {
+      const text = readFileSync(join(dist, f.path), "utf8");
+      expect(text, f.path).not.toMatch(/supabase\.co/);
+      expect(text, f.path).not.toMatch(/\/functions\/v1\//);
     }
   });
 });

@@ -1,17 +1,19 @@
 /**
  * S7 · BYOK Scenario Maker and solvability gate (06a §5 S7, 06b §4).
  * The single destination and what leaves the browser are visible before key entry. The key is
- * captured from a masked input into component memory only, the input is cleared, and the key
- * is dropped on Clear or when the screen unmounts. This screen performs no network request:
- * Generate is an intent the caller owns. The provider stage and the four local proof rows are
- * separate; a row completes only on reported evidence.
+ * read from a masked input once, handed to the caller's direct adapter (which holds it in its
+ * memory closure) and the input is cleared; this component never keeps it. This screen performs
+ * no network request: Generate is an intent the caller owns. The provider stage and the four
+ * local proof rows are separate; a row completes only on reported evidence.
  */
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { Ref } from "react";
 import { ArmedPreview, CommitButton, Mark, StateLabel, StatusRegion } from "../primitives.tsx";
 import type { MakerStepView, MakerView } from "../view.ts";
 
 export type MakerIntent =
+  | { readonly kind: "use-key"; readonly key: string }
+  | { readonly kind: "clear-key" }
   | { readonly kind: "generate"; readonly topic: string; readonly model: string }
   | { readonly kind: "cancel" }
   | { readonly kind: "play" }
@@ -43,8 +45,7 @@ function Step({ step }: { readonly step: MakerStepView }) {
 
 export function Maker({ view, onIntent, headingRef, status }: MakerProps) {
   const ids = useId();
-  const key = useRef<string | null>(null);
-  const [keyHeld, setKeyHeld] = useState(view.keyHeld);
+  const keyHeld = view.keyHeld;
   const [keyInput, setKeyInput] = useState("");
   const [topic, setTopic] = useState(view.topic);
   const [model, setModel] = useState(view.destination.model);
@@ -52,24 +53,16 @@ export function Maker({ view, onIntent, headingRef, status }: MakerProps) {
   const [authorship, setAuthorship] = useState(false);
   const review = useRef<HTMLButtonElement>(null);
 
-  useEffect(
-    () => () => {
-      key.current = null;
-    },
-    [],
-  );
-
   const capture = () => {
     if (keyInput.trim() === "") return;
-    key.current = keyInput;
+    const value = keyInput;
     setKeyInput("");
-    setKeyHeld(true);
     setArmed(false);
+    onIntent({ kind: "use-key", key: value });
   };
   const clear = () => {
-    key.current = null;
-    setKeyHeld(false);
     setArmed(false);
+    onIntent({ kind: "clear-key" });
   };
   const busy = view.stage === "generating" || view.stage === "checking";
   const missing = [keyHeld ? null : "a key", topic.trim() === "" ? "a fictional topic" : null].filter((x): x is string => x !== null);
@@ -98,7 +91,7 @@ export function Maker({ view, onIntent, headingRef, status }: MakerProps) {
           <dt>Allowance</dt>
           <dd>{view.destination.allowance}</dd>
           <dt>Key lifetime</dt>
-          <dd>Memory only, until you clear it or leave the Maker</dd>
+          <dd>Memory only, until you clear it, leave the Maker or close the page</dd>
         </dl>
         <p className="maker-badge">Direct to provider</p>
       </section>
@@ -166,7 +159,10 @@ export function Maker({ view, onIntent, headingRef, status }: MakerProps) {
               setArmed(false);
               review.current?.focus();
             }}
-            commit={<CommitButton label={`Generate with ${model}`} armKey={`${topic}|${model}|${String(keyHeld)}`} disabled={busy} onCommit={() => onIntent({ kind: "generate", topic, model })} />}
+            commit={<CommitButton label={`Generate with ${model}`} armKey={`${topic}|${model}|${String(keyHeld)}`} disabled={busy} onCommit={() => {
+                  setArmed(false);
+                  onIntent({ kind: "generate", topic, model });
+                }} />}
           >
             <dl>
               <dt>Destination</dt>

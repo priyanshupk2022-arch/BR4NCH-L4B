@@ -29,6 +29,9 @@ describe("parseHash", () => {
     expect(parseHash("#/seat/talktrack?x=1")).toEqual({ kind: "seat", seat: "talktrack" });
     expect(titleFor({ kind: "seat", seat: "opsarena" })).toBe("OpsArena");
     expect(titleFor(parseHash("#/s/zzz"))).toBe("Shared link unavailable");
+    expect(titleFor(parseHash(`#/s/${"A".repeat(43)}/e30`))).toBe("Shared moment");
+    expect(parseHash("#/maker")).toEqual({ kind: "maker" });
+    expect(titleFor(parseHash("#/maker"))).toBe("Scenario Maker");
   });
 
   it("parses Daily, case and local run routes with their bounded parameters", () => {

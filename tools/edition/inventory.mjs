@@ -19,6 +19,8 @@ export function listFiles(root, dir = root) {
 }
 
 const SOURCE_ROOT_FILES = [
+  "LICENSE",
+  "THIRD-PARTY-NOTICES.md",
   "index.html",
   "package.json",
   "package-lock.json",

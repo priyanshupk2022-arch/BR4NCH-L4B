@@ -22,7 +22,7 @@ import type { Catalogue } from "@branchlab/core/catalogue";
 import { StrictMode, Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ComponentType, ReactNode, Ref } from "react";
 import { createRoot } from "react-dom/client";
-import { parseHash, titleFor } from "./routes.ts";
+import { isHostedPayload, parseHash, titleFor } from "./routes.ts";
 import type { Route, SeatId } from "./routes.ts";
 
 const buildId = __BRANCHLAB_BUILD_ID__;
@@ -34,6 +34,7 @@ const OpsArenaComponent: ComponentType<SeatProps> = lazy(() => import("@branchla
 const TalkTrackComponent: ComponentType<SeatProps> = lazy(() => import("@branchlab/talktrack").then((m) => ({ default: m.talktrackSeat.Component })));
 const DebriefRoute = lazy(() => import("./debrief.tsx").then((m) => ({ default: m.DebriefRoute })));
 const SharedRoute = lazy(() => import("./debrief.tsx").then((m) => ({ default: m.SharedRoute })));
+const MakerRoute = lazy(() => import("./maker.tsx").then((m) => ({ default: m.MakerRoute })));
 const seats: readonly SeatModule[] = [
   { ...opsarenaSeatMeta, Component: OpsArenaComponent },
   { ...talktrackSeatMeta, Component: TalkTrackComponent },
@@ -55,6 +56,18 @@ function newId(): string {
 /** Created once the catalogue data chunk has loaded (see `boot`). */
 let store: SessionStore;
 
+/**
+ * Device commits wait for an idle period (bounded at 1 s) so hashing and IndexedDB cloning never
+ * sit in front of the next input. WebKit has no requestIdleCallback; there a macrotask yield is
+ * the same contract with less slack.
+ */
+function yieldForDisk(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: 1000 });
+    else setTimeout(resolve, 0);
+  });
+}
+
 function createStore(catalogue: Catalogue): SessionStore {
   return new SessionStore({
     base,
@@ -64,6 +77,7 @@ function createStore(catalogue: Catalogue): SessionStore {
     newId,
     openDevice: () => openIndexedDb(base),
     yieldToHost: () => new Promise((resolve) => setTimeout(resolve, 0)),
+    yieldForDisk,
   });
 }
 
@@ -468,19 +482,25 @@ function renderRoute(snapshot: StoreSnapshot, current: View, headingRef: Ref<HTM
         </Frame>
       );
     case "shared":
-      if (route.prefix !== "s") {
+      if (route.prefix === "s" && !isHostedPayload(route.payload)) {
         return (
-          <Suspense fallback={<p>Reading summary · verifying shared decisions</p>}>
-            <SharedRoute store={store} prefix={route.prefix} payload={route.payload} headingRef={headingRef} seatLinks={seats.map((s) => ({ href: s.route, label: `Start ${s.title} at 0:00` }))} navigate={navigate} />
-          </Suspense>
+          <Frame headingRef={headingRef} title="Shared link unavailable" role="Local import">
+            <p>This shared link cannot be opened here. Import the sender’s replay file instead, or start a local seat.</p>
+            <ImportPanel preview={(bytes) => store.preview(bytes)} importBytes={(bytes, progress) => store.importFile(bytes, progress)} runHref={runHref} />
+            <LocalExits />
+          </Frame>
         );
       }
       return (
-        <Frame headingRef={headingRef} title="Shared link unavailable" role="Local import">
-          <p>This shared link cannot be opened here. Import the sender’s replay file instead, or start a local seat.</p>
-          <ImportPanel preview={(bytes) => store.preview(bytes)} importBytes={(bytes, progress) => store.importFile(bytes, progress)} runHref={runHref} />
-          <LocalExits />
-        </Frame>
+        <Suspense fallback={<p>Reading summary · verifying shared decisions</p>}>
+          <SharedRoute store={store} prefix={route.prefix} payload={route.payload} headingRef={headingRef} seatLinks={seats.map((s) => ({ href: s.route, label: `Start ${s.title} at 0:00` }))} navigate={navigate} />
+        </Suspense>
+      );
+    case "maker":
+      return (
+        <Suspense fallback={<p>Opening the Scenario Maker · nothing is sent</p>}>
+          <MakerRoute store={store} headingRef={headingRef} navigate={navigate} />
+        </Suspense>
       );
     case "not-found":
       return (
@@ -552,6 +572,9 @@ function App() {
       ))}
       <a href="#/import" aria-current={route.kind === "import" ? "page" : undefined}>
         Import
+      </a>
+      <a href="#/maker" aria-current={route.kind === "maker" ? "page" : undefined}>
+        Maker
       </a>
     </>
   );
