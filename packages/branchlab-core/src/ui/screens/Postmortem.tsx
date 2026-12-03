@@ -10,7 +10,7 @@ import { clock } from "../format.ts";
 import { CARD_ACCENT, CARD_EDGE, FORK_CONNECTOR, cancelMark, playOnce } from "../motion.ts";
 import { Axes } from "../postmortem/Axes.tsx";
 import { BranchList } from "../postmortem/BranchList.tsx";
-import { BranchTree } from "../postmortem/BranchTree.tsx";
+import { BranchTree, Multiverse } from "../postmortem/BranchTree.tsx";
 import { Diff } from "../postmortem/Diff.tsx";
 import { Practice } from "../postmortem/Practice.tsx";
 import { Mark, RunHeader, SkipLinks, StateLabel, StatusRegion } from "../primitives.tsx";
@@ -272,6 +272,7 @@ export function Postmortem({ view, onIntent, headingRef, status, community, host
 
         <section className="pm-branches" id="timeline" aria-labelledby={`${ids}-branches`} tabIndex={-1}>
           <h2 id={`${ids}-branches`}>Branches</h2>
+          <Multiverse nodes={view.nodes} selectedId={selected} playingId={playing.id} branchName={(id) => branchName(view.branches, id)} onInspect={inspect} />
           <dl className="pm-identities">
             <div>
               <dt>Playing</dt>
@@ -343,7 +344,7 @@ export function Postmortem({ view, onIntent, headingRef, status, community, host
             </button>
           </div>
           {mode === "tree" ? (
-            <BranchTree nodes={view.nodes} selectedId={selected} playingId={playing.id} label={label} onInspect={inspect} />
+            <BranchTree nodes={view.nodes} selectedId={selected} label={label} onInspect={inspect} />
           ) : (
             <BranchList nodes={listNodes} selectedId={selected} label={label} onInspect={inspect} onFork={(nodeId) => onIntent({ kind: "fork", nodeId })} />
           )}

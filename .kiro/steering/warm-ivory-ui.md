@@ -9,7 +9,8 @@ Evolved from `blueprint/06a-ux-architecture.md` and `blueprint/06b-ui-design-and
 - One bright warm light canvas (`--canvas #F8F5EE`, `--sheet #FFFEFA`) with deep indigo ink (`--ink #151A33`). No dark mode, no neon, no glow-on-black dashboards, no cartoon clutter.
 - Purposeful colour roles: emerald and teal for healthy systems and OpsArena, indigo and violet for time forks and TalkTrack, amber for pressure and warnings, crimson for critical alerts.
 - Use only tokens: vivid graphic colours (`--emerald`, `--teal`, `--indigo`, `--violet`, `--amber`, `--crimson`), deep fills for white text (`--*-deep`), light tints behind text (`--*-tint`) and depth tokens (`--lip-*`, `--elev-*`, `--radius-*`). Never hardcode hex, `rgb()` or `hsl()` outside `tokens.css`.
-- Screens are game boards: each pane is a raised card with a 6px coloured cap (`--pane-cap`). Controls are tactile keys with a thick bottom lip.
+- Screens are game boards on a quiet dot-grid canvas. Panes are tinted surfaces with a 1px rule and `--elev-1`, not stacks of white boxes with coloured top borders. Controls are tactile keys with a thick bottom lip.
+- Layout, fold and disclosure rules (Play above the fold at 1280×800, one tray or dock tab open at a time, no underlined link walls, the OpsArena service map) live in `.kiro/skills/game-board-ui/SKILL.md`.
 - Fonts: self-hosted Source Sans 3 (text) and IBM Plex Mono (numbers, IDs, commands). No CDN fonts.
 - Time stays a ruled column. Playing, Inspecting and Baseline stay visibly distinct even at equal simulation time.
 - Banned: Tailwind, Framer Motion, GSAP, heavy UI kits, icon fonts, global animation providers, audio files.
@@ -52,5 +53,6 @@ Evolved from `blueprint/06a-ux-architecture.md` and `blueprint/06b-ui-design-and
 - Short, warm, lightly witty game copy that always ends in an obvious next action ("No harm done: the clock did not move."). Never change engine-produced text or claim a number the engine did not compute.
 
 ## Verify
-- Run the `ui-anti-slop-audit` skill in real Playwright browsers before calling UI work done.
+- Read `.kiro/skills/web-design-guidelines`, `.kiro/skills/frontend-design` and `.kiro/skills/game-board-ui` before a layout change.
+- Run the `ui-anti-slop-audit` skill in real Playwright browsers before calling UI work done. `tests/ui/fold.spec.ts` (in `npm run test:visual`) holds the 1280×800 fold assertions.
 - Inject break-ui fixtures through the typed view-model boundary (06b §5).

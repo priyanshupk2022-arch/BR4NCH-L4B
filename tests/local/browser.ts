@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
-import type { BrowserContext, Download, Page } from "@playwright/test";
+import type { BrowserContext, Download, Locator, Page } from "@playwright/test";
+import { showHistory } from "../ops/support.ts";
 
 export const SITE = "/renamed-project-path/";
 export const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -177,8 +178,10 @@ export async function storedDecisionCount(page: Page): Promise<number> {
   }, DB);
 }
 
-export async function exportReplay(page: Page, button = page.locator("#timeline").getByRole("button", { name: "Export replay" })): Promise<{ path: string; bytes: Buffer; name: string }> {
-  const [file]: [Download, void] = await Promise.all([page.waitForEvent("download"), button.click()]);
+export async function exportReplay(page: Page, button?: Locator): Promise<{ path: string; bytes: Buffer; name: string }> {
+  if (button === undefined) await showHistory(page);
+  const target = button ?? page.locator("#timeline").getByRole("button", { name: "Export replay" });
+  const [file]: [Download, void] = await Promise.all([page.waitForEvent("download"), target.click()]);
   // Keep the file after its browser context closes, as a person keeps a downloaded replay.
   const path = join(mkdtempSync(join(tmpdir(), "branchlab-export-")), file.suggestedFilename());
   await file.saveAs(path);
@@ -190,4 +193,14 @@ export async function importFile(page: Page, path: string): Promise<void> {
   await page.locator('input[type="file"]').setInputFiles(path);
   await expect(page.getByText("Found")).toBeVisible();
   await page.getByRole("button", { name: "Import", exact: true }).click();
+}
+
+/**
+ * The launcher keeps saved runs, Daily and practice, and offline and files in one tabbed tray
+ * (PR #12); only one panel is visible. Select a tab before using its entries.
+ */
+export async function trayTab(page: Page, name: "Saved runs" | "Daily & practice" | "Contributed cases" | "Offline & files"): Promise<void> {
+  const tab = page.getByRole("tablist", { name: "Runs, practice and files" }).getByRole("tab", { name: new RegExp(`^${name}`) });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
 }

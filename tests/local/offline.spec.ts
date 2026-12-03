@@ -10,7 +10,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, normalize } from "node:path";
 import { expect, test } from "@playwright/test";
-import { ROOT_DIR, SITE, act, exportReplay, saved, watch } from "./browser.ts";
+import { ROOT_DIR, SITE, act, exportReplay, saved, trayTab, watch } from "./browser.ts";
 
 const DIST = join(ROOT_DIR, "dist");
 const manifest = JSON.parse(readFileSync(join(DIST, "edition-manifest.json"), "utf8")) as { buildId: string; files: { path: string }[] };
@@ -20,6 +20,7 @@ test.describe.configure({ timeout: 120_000 });
 test("prepared edition: Ready only after every file verifies; offline reload serves both seats and play saves", async ({ context, page }) => {
   const problems = watch(page);
   await page.goto(`${SITE}#/`);
+  await trayTab(page, "Offline & files");
   await page.getByRole("button", { name: "Make available offline" }).click();
   await expect(page.getByText("Ready offline")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(`build ${manifest.buildId}`)).toBeVisible();
@@ -37,6 +38,7 @@ test("prepared edition: Ready only after every file verifies; offline reload ser
   page.on("response", (r) => served.push(r.fromServiceWorker()));
   await page.reload();
   await expect(page.locator("h1")).toHaveText("Shoppers can’t finish checkout.");
+  await trayTab(page, "Offline & files");
   await expect(page.getByText("Ready offline")).toBeVisible();
   expect(served.length).toBeGreaterThan(0);
   expect(served.every(Boolean)).toBe(true);
@@ -78,6 +80,7 @@ test("an interrupted update keeps the last ready edition and offers the portable
   const site = await copySite();
   try {
     await page.goto(`${site.url}#/`);
+    await trayTab(page, "Offline & files");
     await page.getByRole("button", { name: "Make available offline" }).click();
     await expect(page.getByText("Ready offline")).toBeVisible({ timeout: 60_000 });
 
@@ -104,6 +107,7 @@ test("an interrupted update keeps the last ready edition and offers the portable
     await context.setOffline(true);
     await page.reload();
     await expect(page.locator("h1")).toHaveText("Shoppers can’t finish checkout.");
+    await trayTab(page, "Offline & files");
     await expect(page.getByText(`build ${manifest.buildId}`)).toBeVisible();
     await expect(page.getByRole("link", { name: /Download the offline edition/ })).toHaveAttribute("href", "./offline/branchlab.html");
   } finally {
@@ -116,6 +120,7 @@ test("a failed first preparation names the file, marks nothing ready and offers 
   try {
     writeFileSync(join(site.dir, NOTICE), "damaged in transit");
     await page.goto(`${site.url}#/`);
+    await trayTab(page, "Offline & files");
     await page.getByRole("button", { name: "Make available offline" }).click();
     await expect(page.getByText("Offline preparation stopped")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText(new RegExp(`${NOTICE} has \\d+ bytes, the manifest says \\d+; the previous offline copy, if any, is unchanged`))).toBeVisible();
@@ -124,6 +129,7 @@ test("a failed first preparation names the file, marks nothing ready and offers 
     const names = await page.evaluate(() => caches.keys());
     expect(names.filter((n) => n.includes(":edition:"))).toEqual([]);
     await page.reload();
+    await trayTab(page, "Offline & files");
     await expect(page.getByRole("button", { name: "Make available offline" })).toBeVisible();
   } finally {
     await site.close();
@@ -138,6 +144,7 @@ test("the portable file plays, falls back or saves, and exports with zero non-fi
   await context.setOffline(true);
   const file = `file://${join(DIST, "offline", "branchlab.html")}`;
   await page.goto(`${file}#/`);
+  await trayTab(page, "Offline & files");
   await expect(page.getByText("Portable edition")).toBeVisible();
   await expect(page.getByRole("button", { name: "Make available offline" })).toHaveCount(0);
   await page.goto(`${file}#/seat/opsarena`);

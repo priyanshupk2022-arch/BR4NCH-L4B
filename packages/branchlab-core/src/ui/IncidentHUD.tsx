@@ -18,9 +18,11 @@ export interface IncidentHUDProps {
   readonly feed?: "ready" | "refreshing" | "preparing";
   /** Preview of the next paid acquisition, e.g. the first entry probe and its interval. */
   readonly nextSample?: { readonly label: string; readonly from: Ticks; readonly to: Ticks } | null;
+  /** Seat meters read from the projection (OpsArena: service health, recovery proof, horizon). */
+  readonly meters?: ReactNode;
 }
 
-export function IncidentHUD({ header, onExport, notice, feed = "ready", nextSample = null }: IncidentHUDProps) {
+export function IncidentHUD({ header, onExport, notice, feed = "ready", nextSample = null, meters }: IncidentHUDProps) {
   const extra = (
     <>
       {nextSample === null || header.clock.mode !== "holding" ? null : (
@@ -39,7 +41,7 @@ export function IncidentHUD({ header, onExport, notice, feed = "ready", nextSamp
   );
   return (
     <>
-      <RunHeader header={header} onExport={onExport} extra={extra} />
+      <RunHeader header={header} onExport={onExport} extra={extra} {...(meters === undefined ? {} : { meters })} />
       {notice}
     </>
   );

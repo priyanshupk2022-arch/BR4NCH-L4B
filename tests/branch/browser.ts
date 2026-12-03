@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 import type { Download, Locator, Page } from "@playwright/test";
-import { changeDeck, expectClock, probe, reviewRollback, typeCommand, waitSeconds } from "../ops/support.ts";
+import { changeDeck, expectClock, probe, reviewRollback, showHistory, typeCommand, waitSeconds } from "../ops/support.ts";
 
 export { SITE, watch, noPageOverflow } from "../ops/support.ts";
 
@@ -33,6 +33,7 @@ export async function applyBypass(page: Page, after: string): Promise<void> {
 }
 
 export async function openDebrief(page: Page): Promise<void> {
+  await showHistory(page);
   await page.getByRole("link", { name: "Open debrief and branch tree" }).click();
   await debriefReady(page);
 }

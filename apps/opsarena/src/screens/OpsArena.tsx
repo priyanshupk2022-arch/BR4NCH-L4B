@@ -1,10 +1,12 @@
 /**
  * S2 · OpsArena interactive war room (06a §5 S2, 06b §§3–5). Consumes only `OpsView`.
- * Reading order: HUD → paired alert → task (target, chips or changes, terminal, receipts,
- * finish) → current samples and path → room. Reading, typing and inspecting cost 0s; only a paid
+ * Reading order: HUD with live meters → one crisis line, the attributed lead and the "Full brief"
+ * drawer → the service map → the action deck (chips or changes, terminal, catalogue, change
+ * chain, receipts, finish) → a two-tab dock (live feed with samples and path; timeline
+ * and debrief). At 1280×800 the map, deck and terminal sit above the fold. Reading, typing and inspecting cost 0s; only a paid
  * probe, an applied change, an explicit wait or a confirmed finish reaches `onIntent`.
  */
-import { ArmedPreview, CommitButton, IncidentHUD, RoleLabel, SkipLinks, StateLabel, StatusRegion, clock, costText } from "@branchlab/core/ui";
+import { ArmedPreview, CommitButton, IncidentHUD, Mark, RoleLabel, SkipLinks, StateLabel, StatusRegion, Tabs, clock, costText } from "@branchlab/core/ui";
 import type { CommandView, OpsView, Severity } from "@branchlab/core/ui";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
@@ -12,7 +14,7 @@ import { Receipts, Room } from "../ops/IncidentFeed.tsx";
 import { ChangeChain, MitigationDeck, Review } from "../ops/Mitigations.tsx";
 import { Telemetry } from "../ops/Telemetry.tsx";
 import { CommandCatalogue, ProbeChips, Terminal } from "../ops/Terminal.tsx";
-import { Topology } from "../ops/Topology.tsx";
+import { BoardFocus, BoardMap, Topology } from "../ops/Topology.tsx";
 
 export type FinishIntent = "close" | "handoff" | "unresolved";
 
@@ -69,11 +71,11 @@ function Segments({ lit, of, tone }: { readonly lit: number; readonly of: number
 }
 
 /**
- * Live game meters read straight from the engine projection: incident clock against the scenario
- * horizon, service health from the measured harm severity, and recovery proof from the accepted
- * change's qualifying windows. Every meter states its value in words; the bars repeat it.
+ * Live game meters for the HUD, read straight from the engine projection: service health from the
+ * measured harm severity, recovery proof from the accepted change's qualifying windows, and time
+ * used against the scenario horizon. Every meter states its value in words; the bar repeats it.
  */
-function Gauges({ view }: { readonly view: OpsView }) {
+function HudMeters({ view }: { readonly view: OpsView }) {
   const c = view.header.clock;
   const horizon = Math.max(1, c.horizon);
   const used = Math.min(1, Math.max(0, c.tick / horizon));
@@ -83,27 +85,18 @@ function Gauges({ view }: { readonly view: OpsView }) {
   const passed = change === null ? 0 : change.windows.filter((w) => w.pass).length;
   return (
     <ul className="ops-gauges" aria-label="Live meters">
-      <li className="ops-gauge" data-tone={urgency}>
-        <span className="ops-gauge__label">Incident clock</span>
-        <span className="ops-gauge__value bl-num">
-          {clock(c.tick)} of {clock(c.horizon)}
-        </span>
-        <span className="ops-gauge__track" role="meter" aria-label="Incident clock" aria-valuemin={0} aria-valuemax={c.horizon} aria-valuenow={Math.min(c.tick, c.horizon)} aria-valuetext={`${clock(c.tick)} of ${clock(c.horizon)}`}>
-          <span className="ops-gauge__fill" style={{ transform: `scaleX(${String(used)})` }} />
-        </span>
-      </li>
       <li className="ops-gauge" data-tone={severity}>
-        <span className="ops-gauge__label">Service health</span>
+        <span className="ops-gauge__label">Health</span>
         <span className="ops-gauge__value">{HEALTH_WORD[severity]}</span>
         <span className="ops-gauge__track ops-gauge__track--segments" role="meter" aria-label="Service health" aria-valuemin={0} aria-valuemax={3} aria-valuenow={HEALTH_LIT[severity]} aria-valuetext={HEALTH_WORD[severity]}>
           <Segments lit={HEALTH_LIT[severity]} of={3} tone={severity} />
         </span>
       </li>
       <li className="ops-gauge" data-tone={change === null ? "idle" : passed >= change.required ? "nominal" : "proof"}>
-        <span className="ops-gauge__label">Recovery proof</span>
+        <span className="ops-gauge__label">Proof</span>
         {change === null ? (
           <>
-            <span className="ops-gauge__value">No change applied yet</span>
+            <span className="ops-gauge__value">No change yet</span>
             <span className="ops-gauge__track ops-gauge__track--segments" aria-hidden="true">
               <Segments lit={0} of={2} tone="idle" />
             </span>
@@ -119,40 +112,69 @@ function Gauges({ view }: { readonly view: OpsView }) {
           </>
         )}
       </li>
+      <li className="ops-gauge" data-tone={urgency}>
+        <span className="ops-gauge__label">Horizon</span>
+        <span className="ops-gauge__value bl-num">
+          {clock(c.tick)} of {clock(c.horizon)}
+        </span>
+        <span className="ops-gauge__track" role="meter" aria-label="Incident clock" aria-valuemin={0} aria-valuemax={c.horizon} aria-valuenow={Math.min(c.tick, c.horizon)} aria-valuetext={`${clock(c.tick)} of ${clock(c.horizon)}`}>
+          <span className="ops-gauge__fill" style={{ transform: `scaleX(${String(used)})` }} />
+        </span>
+      </li>
     </ul>
   );
 }
 
+/**
+ * The paged alert as one sharp crisis line: the measured customer harm and the single attributed
+ * lead stay visible (07 V4). The second alert cell and the objective sit in one "Full brief"
+ * drawer. Receipts stay in the task column under the deck, expanded after each probe (06a S2).
+ */
 function AlertPair({ view, headingRef }: { readonly view: OpsView; readonly headingRef: Ref<HTMLHeadingElement> }) {
   const { harm, endpoint } = view.alert;
   return (
     <section className="ops-alert" aria-labelledby="page-title" id="evidence-alert" data-severity={harm.severity}>
-      <h1 id="page-title" tabIndex={-1} ref={headingRef} className="ops-alert__title">
-        {view.target.name} paged
-      </h1>
-      <div className="ops-alert__cells">
-        <div className="ops-alert__cell">
-          <h2 className="ops-alert__scope">{harm.heading}</h2>
-          <p className="ops-alert__statement">
-            <RoleLabel role={harm.severity} word={harm.statement} size={20} />
-          </p>
-          <p className="bl-meta">{view.alert.sample}</p>
-        </div>
-        <div className="ops-alert__cell">
-          <h2 className="ops-alert__scope">{endpoint.heading}</h2>
-          <p className="ops-alert__statement ops-alert__statement--brief">
-            <RoleLabel role={endpoint.severity} word={endpoint.statement} size={20} />
-          </p>
-          <p className="bl-meta">{endpoint.scope}</p>
-        </div>
+      <div className="ops-alert__head">
+        <h1 id="page-title" tabIndex={-1} ref={headingRef} className="ops-alert__title">
+          {view.target.name} paged
+        </h1>
+        <p className="bl-meta ops-alert__target">
+          Target · <span className="bl-mono" translate="no">{view.target.id}</span>
+        </p>
+      </div>
+      <div className="ops-alert__cell ops-alert__cell--harm">
+        <h2 className="ops-alert__scope">{harm.heading}</h2>
+        <p className="ops-alert__statement">
+          <RoleLabel role={harm.severity} word={harm.statement} size={20} />
+        </p>
+        <p className="bl-meta ops-alert__sample">{view.alert.sample}</p>
       </div>
       <p className="ops-alert__lead">
         <StateLabel state={view.lead.kind === "report" ? "time-reported-alert" : "time-measured-alert"} word={view.lead.speaker}>
           · {view.lead.role} · {clock(view.lead.tick)} · {view.lead.text}
         </StateLabel>
       </p>
-      <p className="ops-alert__objective">{view.hook}</p>
-      <Gauges view={view} />
+      <details className="bl-details ops-brief">
+        <summary>
+          <span className="bl-details__chev bl-details__chev--closed" aria-hidden="true">
+            <Mark kind="chevron-right" />
+          </span>
+          <span className="bl-details__chev bl-details__chev--open" aria-hidden="true">
+            <Mark kind="chevron-down" />
+          </span>
+          <span>Full brief</span>
+        </summary>
+        <div className="bl-details__body ops-brief__body">
+          <div className="ops-alert__cell">
+            <h2 className="ops-alert__scope">{endpoint.heading}</h2>
+            <p className="ops-alert__statement ops-alert__statement--brief">
+              <RoleLabel role={endpoint.severity} word={endpoint.statement} size={20} />
+            </p>
+            <p className="bl-meta">{endpoint.scope}</p>
+          </div>
+          <p className="ops-alert__objective">{view.hook}</p>
+        </div>
+      </details>
     </section>
   );
 }
@@ -247,6 +269,7 @@ function Verdict({ view, ids }: { readonly view: OpsView; readonly ids: string }
 export function OpsArenaScreen({ view, onIntent, headingRef, status, held = null, head: headProp, notice, feed = "ready", history, verify }: OpsArenaScreenProps) {
   const ids = useId();
   const [deck, setDeck] = useState<"investigate" | "change">("investigate");
+  const [focusNode, setFocusNode] = useState<string | null>(null);
   const [stagedRaw, setStagedRaw] = useState<Staged | null>(null);
   const [input, setInput] = useState("");
   const terminalRef = useRef<HTMLInputElement>(null);
@@ -330,27 +353,37 @@ export function OpsArenaScreen({ view, onIntent, headingRef, status, held = null
           { href: "#timeline", label: "Skip to room and history" },
         ]}
       />
-      <IncidentHUD header={view.header} onExport={() => onIntent({ kind: "export-replay" })} notice={notice} feed={feed} nextSample={nextSample} />
+      <IncidentHUD header={view.header} onExport={() => onIntent({ kind: "export-replay" })} notice={notice} feed={feed} nextSample={nextSample} meters={<HudMeters view={view} />} />
       <div className="ops-grid">
         <AlertPair view={view} headingRef={headingRef} />
 
-        <section className="ops-task" id="task" aria-labelledby={`${ids}-task`} tabIndex={-1}>
-          <h2 id={`${ids}-task`}>{deck === "investigate" ? "Investigate" : "Change the service"}</h2>
-          <p className="bl-meta">
-            Target · {view.target.name} · <span className="bl-mono">{view.target.id}</span>
-          </p>
-          <div className="ops-deckswitch" role="group" aria-label="Active deck">
-            <button type="button" className="bl-button bl-button--quiet" aria-pressed={deck === "investigate"} onClick={() => setDeck("investigate")}>
-              Investigate
-            </button>
-            <button type="button" className="bl-button bl-button--quiet" aria-pressed={deck === "change"} onClick={() => setDeck("change")}>
-              Change the service
-            </button>
+        <section className="ops-mapcard" id="evidence" aria-labelledby={`${ids}-map`} tabIndex={-1}>
+          <div className="ops-mapcard__head">
+            <h2 id={`${ids}-map`}>Service map</h2>
+            <p className="bl-meta ops-legend">
+              <span className="ops-legend__hint">Tap a service · 0s</span>
+              <span className="ops-legend__key" data-state="critical">Critical</span>
+              <span className="ops-legend__key" data-state="degraded">Degraded</span>
+              <span className="ops-legend__key" data-state="nominal">Healthy</span>
+              <span className="ops-legend__key" data-state="unknown">Unknown</span>
+            </p>
           </div>
+          <BoardMap nodes={view.nodes} edges={view.edges} selected={focusNode} onSelect={setFocusNode} />
+          <BoardFocus nodes={view.nodes} edges={view.edges} selected={focusNode} />
+        </section>
 
-          <p className="ops-hint">
-            {deck === "investigate" ? "Tap an action card to read the service, or type a command below. Reading the board is free." : "Pick a fix, review it, then apply. Nothing changes until you confirm."}
-          </p>
+        <section className="ops-task" id="task" aria-labelledby={`${ids}-task`} tabIndex={-1}>
+          <div className="ops-task__head">
+            <h2 id={`${ids}-task`}>{deck === "investigate" ? "Investigate" : "Change the service"}</h2>
+            <div className="ops-deckswitch" role="group" aria-label="Active deck">
+              <button type="button" className="bl-button bl-button--quiet" aria-pressed={deck === "investigate"} onClick={() => setDeck("investigate")}>
+                Investigate
+              </button>
+              <button type="button" className="bl-button bl-button--quiet" aria-pressed={deck === "change"} onClick={() => setDeck("change")}>
+                Change the service
+              </button>
+            </div>
+          </div>
           {deck === "investigate" ? (
             <ProbeChips view={view} held={holding} onProbe={probe} />
           ) : (
@@ -406,18 +439,39 @@ export function OpsArenaScreen({ view, onIntent, headingRef, status, held = null
           <StatusRegion message={status} />
         </section>
 
-        <section className="ops-evidence" id="evidence" aria-labelledby={`${ids}-evidence`} tabIndex={-1}>
-          <h2 id={`${ids}-evidence`}>Current samples</h2>
-          <Telemetry measures={view.measures} horizon={Math.max(2, view.header.clock.tick)} firstProbe={firstChip === undefined ? null : { command: firstChip.text, costTicks: firstChip.costTicks }} />
-          <Topology nodes={view.nodes} edges={view.edges} headingId={`${ids}-path`} />
-        </section>
-
-        <section className="ops-room" id="timeline" aria-labelledby={`${ids}-room`} tabIndex={-1}>
-          <Room room={view.room} headingId={`${ids}-room`} unread={view.unread ?? []} held={holding} onRead={(ref) => onIntent({ kind: "read", ref })} />
-          <p className="bl-meta">
-            Clock · incident time holds between inputs · next paid sample costs {firstChip === undefined ? "—" : costText(firstChip.costTicks)}
-          </p>
-          {history}
+        <section className="ops-room" id="timeline" aria-label="Room and history" tabIndex={-1}>
+          <Tabs
+            label="Room and history"
+            className="ops-dock"
+            items={[
+              {
+                id: "feed",
+                label: "Live feed",
+                panel: (
+                  <>
+                    <Room room={view.room} headingId={`${ids}-room`} unread={view.unread ?? []} held={holding} onRead={(ref) => onIntent({ kind: "read", ref })} />
+                    <div className="ops-evidence">
+                      <h2 id={`${ids}-evidence`}>Current samples</h2>
+                      <Telemetry measures={view.measures} horizon={Math.max(2, view.header.clock.tick)} firstProbe={firstChip === undefined ? null : { command: firstChip.text, costTicks: firstChip.costTicks }} />
+                      <Topology nodes={view.nodes} edges={view.edges} headingId={`${ids}-path`} />
+                    </div>
+                  </>
+                ),
+              },
+              {
+                id: "history",
+                label: "Timeline & debrief",
+                panel: (
+                  <>
+                    <p className="bl-meta">
+                      Clock · incident time holds between inputs · next paid sample costs {firstChip === undefined ? "—" : costText(firstChip.costTicks)}
+                    </p>
+                    {history ?? <p className="bl-meta">Branches and the debrief open from a played run.</p>}
+                  </>
+                ),
+              },
+            ]}
+          />
         </section>
       </div>
     </div>

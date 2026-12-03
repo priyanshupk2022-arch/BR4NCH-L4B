@@ -28,6 +28,7 @@ export {
   Sparkline,
   StateLabel,
   StatusRegion,
+  Tabs,
   Toolbar,
   Tree,
   TrendPlot,
@@ -37,7 +38,7 @@ export {
   useHeadingFocus,
   useWidth,
 } from "./primitives.tsx";
-export type { ArmedPreviewProps, CommitButtonProps, MarkProps, StateLabelProps, ToolbarItem, ToolbarProps, TreeItem, TreeProps, TrendPlotProps } from "./primitives.tsx";
+export type { ArmedPreviewProps, CommitButtonProps, MarkProps, StateLabelProps, TabItem, TabsProps, ToolbarItem, ToolbarProps, TreeItem, TreeProps, TrendPlotProps } from "./primitives.tsx";
 export { MINUS, UNKNOWN_TEXT, clock, costText, count, money, percent, signed, signedClock, signedMoney, signedPoints } from "./format.ts";
 export {
   CARD_ACCENT,

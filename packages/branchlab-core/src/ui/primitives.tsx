@@ -317,16 +317,36 @@ export interface RunHeaderProps {
   readonly header: RunHeaderView;
   readonly onExport: () => void;
   readonly extra?: ReactNode;
+  /** Live game meters (seat-specific), shown between the clock and the save badge. */
+  readonly meters?: ReactNode;
 }
 
-/** 48px-min run strip: identity → playing branch → clock → durability (06b §4 HUD). */
-export function RunHeader({ header, onExport, extra }: RunHeaderProps) {
+/** Full durability line for the save badge's tooltip; the visible badge keeps only the word. */
+function saveTitle(save: SaveView): string {
+  switch (save.state) {
+    case "saved-on-device":
+      return `Saved on device · head ${save.head} at ${clock(save.tick)}`;
+    case "last-intact":
+      return `Last intact save · head ${save.head} at ${clock(save.tick)}`;
+    case "accepted-in-memory":
+      return `In memory · head ${save.head}`;
+    case "saving":
+      return `Saving · head ${save.head}`;
+    case "session-only":
+      return "Session only · export before closing";
+    case "space-warning":
+      return "Storage almost full · export before deleting";
+  }
+}
+
+/** 48px-min run strip: identity → playing branch → clock → seat meters → durability (06b §4 HUD). */
+export function RunHeader({ header, onExport, extra, meters }: RunHeaderProps) {
   const name = header.playing.title ?? header.playing.name;
   const suffix = header.playing.title === null ? "" : ` (${header.playing.name} · ${header.playing.id.slice(0, 6)})`;
   return (
-    <section className="bl-hud" aria-label="Run">
+    <section className={meters === undefined ? "bl-hud" : "bl-hud bl-hud--meters"} aria-label="Run">
       <div className="bl-hud__identity">
-        <p className="bl-hud__line">
+        <p className="bl-hud__line" title={`${header.incident} · ${header.seatTitle} · Seed ${String(header.seed)} · ${header.edition}${header.mode === null ? "" : ` · ${header.mode}`}`}>
           {header.incident} · {header.seatTitle} · Seed <span className="bl-num">{header.seed}</span> · {header.edition}
           {header.mode === null ? null : ` · ${header.mode}`}
         </p>
@@ -336,13 +356,14 @@ export function RunHeader({ header, onExport, extra }: RunHeaderProps) {
             {boundaryText(header)}
           </StateLabel>
         </p>
-        {header.lastAccepted === null ? null : <p className="bl-hud__line bl-meta">Last accepted · {header.lastAccepted}</p>}
+        {header.lastAccepted === null ? null : <p className="bl-hud__line bl-meta" title={`Last accepted · ${header.lastAccepted}`}>Last accepted · {header.lastAccepted}</p>}
       </div>
       <div className="bl-hud__clock">
         <Clock clock={header.clock} />
         {extra}
       </div>
-      <div className="bl-hud__save">
+      {meters === undefined ? null : <div className="bl-hud__meters">{meters}</div>}
+      <div className="bl-hud__save" title={saveTitle(header.save)} data-save={header.save.state}>
         <SaveStatus save={header.save} onExport={onExport} />
       </div>
     </section>
@@ -800,6 +821,84 @@ export function Disclosure({ summary, children, open, className }: DisclosurePro
       </summary>
       <div className="bl-details__body">{children}</div>
     </details>
+  );
+}
+
+/* ---------- Tabs: one visible panel, arrow keys move and select ---------- */
+
+export interface TabItem {
+  readonly id: string;
+  readonly label: ReactNode;
+  readonly panel: ReactNode;
+}
+
+export interface TabsProps {
+  readonly label: string;
+  readonly items: readonly TabItem[];
+  /** Initially selected tab id; the first tab when absent or unknown. */
+  readonly initial?: string;
+  readonly className?: string;
+}
+
+/**
+ * ARIA tabs (automatic activation): one tab stop, ArrowLeft/ArrowRight/Home/End move and select.
+ * Every panel stays mounted so its own state (arming, scroll, inputs) survives a tab switch; only
+ * the selected one is visible. Selection is presentation state and never reaches the engine.
+ */
+export function Tabs({ label, items, initial, className }: TabsProps) {
+  const ids = useId();
+  const [chosen, setChosen] = useState(initial ?? items[0]?.id ?? "");
+  const refs = useRef(new Map<string, HTMLButtonElement | null>());
+  const current = items.some((t) => t.id === chosen) ? chosen : items[0]?.id ?? "";
+  const at = items.findIndex((t) => t.id === current);
+  const move = (next: number) => {
+    const t = items[(next + items.length) % items.length];
+    if (t === undefined) return;
+    setChosen(t.id);
+    refs.current.get(t.id)?.focus();
+  };
+  const tabId = (id: string) => `${ids}-tab-${id}`;
+  const panelId = (id: string) => `${ids}-panel-${id}`;
+  return (
+    <div className={className === undefined ? "bl-tabs" : `bl-tabs ${className}`}>
+      <div
+        role="tablist"
+        aria-label={label}
+        className="bl-tabs__list"
+        onKeyDown={(event) => {
+          if (event.key === "ArrowRight") move(at + 1);
+          else if (event.key === "ArrowLeft") move(at - 1);
+          else if (event.key === "Home") move(0);
+          else if (event.key === "End") move(items.length - 1);
+          else return;
+          event.preventDefault();
+        }}
+      >
+        {items.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={tabId(t.id)}
+            className="bl-tabs__tab"
+            aria-selected={t.id === current}
+            aria-controls={panelId(t.id)}
+            tabIndex={t.id === current ? 0 : -1}
+            ref={(el) => {
+              refs.current.set(t.id, el);
+            }}
+            onClick={() => setChosen(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {items.map((t) => (
+        <div key={t.id} role="tabpanel" id={panelId(t.id)} aria-labelledby={tabId(t.id)} className="bl-tabs__panel" hidden={t.id !== current}>
+          {t.panel}
+        </div>
+      ))}
+    </div>
   );
 }
 

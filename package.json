@@ -33,7 +33,7 @@
     "demo:catalogue": "node tools/qa/catalogue.mjs",
     "gate:m3": "node tools/qa/gate.mjs m3",
     "demo:shell": "node tools/qa/shell.mjs",
-    "test:visual": "playwright test -c playwright.ui.config.ts tests/ui/shell.spec.ts tests/ui/motion.spec.ts",
+    "test:visual": "playwright test -c playwright.ui.config.ts tests/ui/shell.spec.ts tests/ui/motion.spec.ts tests/ui/fold.spec.ts",
     "test:contrast": "playwright test -c playwright.ui.config.ts tests/ui/contrast.spec.ts",
     "test:break-ui": "playwright test -c playwright.ui.config.ts tests/ui/break-ui.spec.ts",
     "gate:m4": "node tools/qa/gate.mjs m4",

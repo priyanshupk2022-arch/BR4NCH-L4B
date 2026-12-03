@@ -1,11 +1,10 @@
 /**
  * Branching DAG (06b "Tree anatomy", 04 §8 persistent prefix graph). The accessible tree is one
- * tab stop with roving focus over the shared record set; the lane drawing beside it is the same
- * records in time order (time runs downward, siblings take parallel 24px lanes): start square,
- * tick cross stroke, before-decision open bracket, endpoint end cap, double rail for Playing and
- * a hollow ring for the inspected boundary. Each lane takes its own timeline colour and the
- * Playing lane glows. The drawing is a pointer shortcut only: clicking a node inspects it, and
- * every action stays in the keyboard tree and the chronological list.
+ * tab stop with roving focus over the shared record set. `Multiverse` draws the same records as
+ * coloured timelines (time runs right, one line per branch, forks curve out of their parent
+ * boundary): start square, boundary dots, a larger endpoint dot, a glowing Playing line and a
+ * ring on the inspected boundary. The drawing is a pointer shortcut only: clicking a point
+ * inspects it, and every action stays in the keyboard tree and the chronological list.
  */
 import { useState } from "react";
 import { clock } from "../format.ts";
@@ -16,12 +15,11 @@ import type { TreeNodeView } from "../view.ts";
 export interface BranchTreeProps {
   readonly nodes: readonly TreeNodeView[];
   readonly selectedId: string;
-  readonly playingId: string;
   readonly label: (n: TreeNodeView) => string;
   readonly onInspect: (nodeId: string) => void;
 }
 
-export function BranchTree({ nodes, selectedId, playingId, label, onInspect }: BranchTreeProps) {
+export function BranchTree({ nodes, selectedId, label, onInspect }: BranchTreeProps) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const parentOf = new Map(nodes.map((n) => [n.id, n.parentNodeId]));
   const children = new Set(nodes.map((n) => n.parentNodeId).filter((p): p is string => p !== null));
@@ -44,7 +42,6 @@ export function BranchTree({ nodes, selectedId, playingId, label, onInspect }: B
       hasChildren: children.has(n.id),
       expanded: !collapsed.has(n.id),
     }));
-  const drawn = nodes.every((n) => n.lane !== undefined);
   return (
     <div className="pm-tree">
       <Tree
@@ -61,57 +58,84 @@ export function BranchTree({ nodes, selectedId, playingId, label, onInspect }: B
           })
         }
       />
-      {drawn ? <LaneDrawing nodes={nodes} selectedId={selectedId} playingId={playingId} onInspect={onInspect} /> : null}
     </div>
   );
 }
 
-const LANE = 28;
-const ROW = 10;
-const PAD = 14;
+const STEP = 30;
+const ROW = 44;
+const PAD_X = 18;
+const PAD_TOP = 26;
+const NAME_W = 112;
 
-function LaneDrawing({ nodes, selectedId, playingId, onInspect }: { readonly nodes: readonly TreeNodeView[]; readonly selectedId: string; readonly playingId: string; readonly onInspect: (nodeId: string) => void }) {
+export interface MultiverseProps {
+  readonly nodes: readonly TreeNodeView[];
+  readonly selectedId: string;
+  readonly playingId: string;
+  readonly branchName: (branchId: string) => string;
+  readonly onInspect: (nodeId: string) => void;
+}
+
+/**
+ * The multiverse: every branch as one coloured timeline, time running right, forks joining their
+ * parent boundary. Drawn from the same tree records as the keyboard tree (lane, tick, kind); the
+ * Playing timeline is thicker and the inspected boundary ringed. A pointer shortcut only
+ * (aria-hidden): every action stays in the keyboard tree and the chronological list.
+ */
+export function Multiverse({ nodes, selectedId, playingId, branchName, onInspect }: MultiverseProps) {
+  if (nodes.length === 0 || !nodes.every((n) => n.lane !== undefined)) return null;
   const lanes = Math.max(1, ...nodes.map((n) => (n.lane ?? 0) + 1));
   const maxTick = Math.max(1, ...nodes.map((n) => n.tick));
-  const width = PAD * 2 + lanes * LANE;
-  const height = PAD * 2 + maxTick * ROW;
+  // At least 16 ticks (8:00) of track, so a short run still reads as a timeline.
+  const width = NAME_W + PAD_X * 2 + Math.max(16, maxTick) * STEP;
+  const height = PAD_TOP + lanes * ROW + 8;
   const byBranch = new Map<string, TreeNodeView[]>();
   for (const n of nodes) {
     const list = byBranch.get(n.branchId) ?? [];
     list.push(n);
     byBranch.set(n.branchId, list);
   }
-  const x = (lane: number) => PAD + lane * LANE + LANE / 2;
-  const y = (tick: number) => PAD + tick * ROW;
+  const x = (tick: number) => NAME_W + PAD_X + tick * STEP;
+  const y = (lane: number) => PAD_TOP + lane * ROW + ROW / 2;
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  const every = maxTick <= 8 ? 2 : maxTick <= 24 ? 4 : 8;
+  const marks: number[] = [];
+  for (let t = 0; t <= maxTick; t += every) marks.push(t);
   return (
     <figure className="pm-lanes" aria-hidden="true">
-      <svg width={width} height={height} viewBox={`0 0 ${String(width)} ${String(height)}`} focusable="false">
+      <svg viewBox={`0 0 ${String(width)} ${String(height)}`} width={width} height={height} focusable="false" className="pm-lanes__svg">
+        {marks.map((t) => (
+          <g key={t} className="pm-lanes__time">
+            <line x1={x(t)} x2={x(t)} y1={PAD_TOP - 6} y2={height - 4} />
+            <text x={x(t)} y={14}>
+              {clock(t)}
+            </text>
+          </g>
+        ))}
         {[...byBranch.entries()].map(([branchId, list]) => {
           const lane = list[0]?.lane ?? 0;
           const first = Math.min(...list.map((n) => n.tick));
           const last = Math.max(...list.map((n) => n.tick));
-          const parent = list[0]?.parentNodeId === null || list[0]?.parentNodeId === undefined ? undefined : byId.get(list[0].parentNodeId);
+          const parentId = list[0]?.parentNodeId ?? null;
+          const parent = parentId === null ? undefined : byId.get(parentId);
           const playing = branchId === playingId;
+          const name = branchName(branchId);
           return (
             <g key={branchId} className={`${playing ? "pm-lanes__playing" : "pm-lanes__branch"} pm-lanes__lane--${String(lane % 4)}`}>
-              {playing ? <line x1={x(lane)} x2={x(lane)} y1={y(first)} y2={y(last)} className="pm-lanes__glow" /> : null}
-              {parent === undefined ? null : <path d={`M${String(x(parent.lane ?? 0))} ${String(y(parent.tick))} H${String(x(lane))}`} className="pm-lanes__junction" />}
-              <line x1={x(lane)} x2={x(lane)} y1={y(first)} y2={y(last)} className={lane === 0 ? "pm-lanes__stem" : "pm-lanes__child"} />
-              {playing ? <line x1={x(lane) + 3} x2={x(lane) + 3} y1={y(first)} y2={y(last)} className="pm-lanes__rail" /> : null}
+              <text x={8} y={y(lane) + 5} className="pm-lanes__name">
+                {name.length > 14 ? `${name.slice(0, 13)}…` : name}
+              </text>
+              {playing ? <line x1={x(first)} x2={x(last)} y1={y(lane)} y2={y(lane)} className="pm-lanes__glow" /> : null}
+              {parent === undefined ? null : <path d={`M${String(x(parent.tick))} ${String(y(parent.lane ?? 0))} C${String(x(parent.tick) + STEP)} ${String(y(parent.lane ?? 0))} ${String(x(first) - STEP)} ${String(y(lane))} ${String(x(first))} ${String(y(lane))}`} className="pm-lanes__junction" />}
+              <line x1={x(first)} x2={x(last)} y1={y(lane)} y2={y(lane)} className={lane === 0 ? "pm-lanes__stem" : "pm-lanes__child"} />
               {list.map((n) => {
-                const cx = x(lane);
-                const cy = y(n.tick);
-                const glyph =
-                  n.kind === "start" ? <rect x={cx - 4} y={cy - 4} width={8} height={8} />
-                  : n.kind === "tick" ? <path d={`M${String(cx - 4)} ${String(cy)} H${String(cx + 4)}`} />
-                  : n.kind === "predecision" ? <path d={`M${String(cx + 2)} ${String(cy - 4)} H${String(cx - 2)} V${String(cy + 4)} H${String(cx + 2)}`} />
-                  : <path d={`M${String(cx - 5)} ${String(cy)} H${String(cx + 5)} M${String(cx - 5)} ${String(cy - 3)} V${String(cy + 3)} M${String(cx + 5)} ${String(cy - 3)} V${String(cy + 3)}`} />;
+                const cx = x(n.tick);
+                const cy = y(lane);
                 return (
                   <g key={n.id} className="pm-lanes__node" data-kind={n.kind} onClick={() => onInspect(n.id)}>
-                    <circle cx={cx} cy={cy} r={8} className="pm-lanes__hit" />
-                    {glyph}
-                    {n.id === selectedId ? <circle cx={cx} cy={cy} r={7} className="pm-lanes__ring" /> : null}
+                    <circle cx={cx} cy={cy} r={11} className="pm-lanes__hit" />
+                    {n.kind === "start" ? <rect x={cx - 5} y={cy - 5} width={10} height={10} rx={2} /> : <circle cx={cx} cy={cy} r={n.kind === "endpoint" ? 6 : n.kind === "predecision" ? 5 : 3.5} className="pm-lanes__dot" />}
+                    {n.id === selectedId ? <circle cx={cx} cy={cy} r={10} className="pm-lanes__ring" /> : null}
                   </g>
                 );
               })}
@@ -119,7 +143,7 @@ function LaneDrawing({ nodes, selectedId, playingId, onInspect }: { readonly nod
           );
         })}
       </svg>
-      <figcaption className="bl-meta">Timelines by branch · time runs downward · 0:00 to {clock(maxTick)} · click a node to inspect it</figcaption>
+      <figcaption className="bl-meta">Multiverse · one line per branch · time runs right, 0:00 to {clock(maxTick)} · tap a point to inspect it</figcaption>
     </figure>
   );
 }

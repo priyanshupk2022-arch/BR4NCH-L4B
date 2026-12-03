@@ -124,3 +124,15 @@ export async function storedDecisions(page: Page): Promise<number> {
     return n;
   }, `branchlab:${SITE}:v1`);
 }
+
+/**
+ * The war room's right-hand dock holds two tabs (PR #12): "Live feed" (room, samples, path) and
+ * "Timeline & debrief" (branches, fork, export, debrief link). Select the second before using its
+ * controls. A seat without the dock (TalkTrack) shows its history directly, so this is a no-op.
+ */
+export async function showHistory(page: Page): Promise<void> {
+  const tab = page.getByRole("tab", { name: "Timeline & debrief" });
+  if ((await tab.count()) === 0) return;
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
