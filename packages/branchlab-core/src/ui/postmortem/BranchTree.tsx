@@ -3,8 +3,9 @@
  * tab stop with roving focus over the shared record set; the lane drawing beside it is the same
  * records in time order (time runs downward, siblings take parallel 24px lanes): start square,
  * tick cross stroke, before-decision open bracket, endpoint end cap, double rail for Playing and
- * a hollow ring for the inspected boundary. The drawing is decoration; every action is in the
- * tree and in the chronological list.
+ * a hollow ring for the inspected boundary. Each lane takes its own timeline colour and the
+ * Playing lane glows. The drawing is a pointer shortcut only: clicking a node inspects it, and
+ * every action stays in the keyboard tree and the chronological list.
  */
 import { useState } from "react";
 import { clock } from "../format.ts";
@@ -60,16 +61,16 @@ export function BranchTree({ nodes, selectedId, playingId, label, onInspect }: B
           })
         }
       />
-      {drawn ? <LaneDrawing nodes={nodes} selectedId={selectedId} playingId={playingId} /> : null}
+      {drawn ? <LaneDrawing nodes={nodes} selectedId={selectedId} playingId={playingId} onInspect={onInspect} /> : null}
     </div>
   );
 }
 
-const LANE = 24;
+const LANE = 28;
 const ROW = 10;
-const PAD = 12;
+const PAD = 14;
 
-function LaneDrawing({ nodes, selectedId, playingId }: { readonly nodes: readonly TreeNodeView[]; readonly selectedId: string; readonly playingId: string }) {
+function LaneDrawing({ nodes, selectedId, playingId, onInspect }: { readonly nodes: readonly TreeNodeView[]; readonly selectedId: string; readonly playingId: string; readonly onInspect: (nodeId: string) => void }) {
   const lanes = Math.max(1, ...nodes.map((n) => (n.lane ?? 0) + 1));
   const maxTick = Math.max(1, ...nodes.map((n) => n.tick));
   const width = PAD * 2 + lanes * LANE;
@@ -93,7 +94,8 @@ function LaneDrawing({ nodes, selectedId, playingId }: { readonly nodes: readonl
           const parent = list[0]?.parentNodeId === null || list[0]?.parentNodeId === undefined ? undefined : byId.get(list[0].parentNodeId);
           const playing = branchId === playingId;
           return (
-            <g key={branchId} className={playing ? "pm-lanes__playing" : "pm-lanes__branch"}>
+            <g key={branchId} className={`${playing ? "pm-lanes__playing" : "pm-lanes__branch"} pm-lanes__lane--${String(lane % 4)}`}>
+              {playing ? <line x1={x(lane)} x2={x(lane)} y1={y(first)} y2={y(last)} className="pm-lanes__glow" /> : null}
               {parent === undefined ? null : <path d={`M${String(x(parent.lane ?? 0))} ${String(y(parent.tick))} H${String(x(lane))}`} className="pm-lanes__junction" />}
               <line x1={x(lane)} x2={x(lane)} y1={y(first)} y2={y(last)} className={lane === 0 ? "pm-lanes__stem" : "pm-lanes__child"} />
               {playing ? <line x1={x(lane) + 3} x2={x(lane) + 3} y1={y(first)} y2={y(last)} className="pm-lanes__rail" /> : null}
@@ -106,7 +108,8 @@ function LaneDrawing({ nodes, selectedId, playingId }: { readonly nodes: readonl
                   : n.kind === "predecision" ? <path d={`M${String(cx + 2)} ${String(cy - 4)} H${String(cx - 2)} V${String(cy + 4)} H${String(cx + 2)}`} />
                   : <path d={`M${String(cx - 5)} ${String(cy)} H${String(cx + 5)} M${String(cx - 5)} ${String(cy - 3)} V${String(cy + 3)} M${String(cx + 5)} ${String(cy - 3)} V${String(cy + 3)}`} />;
                 return (
-                  <g key={n.id} className="pm-lanes__node">
+                  <g key={n.id} className="pm-lanes__node" data-kind={n.kind} onClick={() => onInspect(n.id)}>
+                    <circle cx={cx} cy={cy} r={8} className="pm-lanes__hit" />
                     {glyph}
                     {n.id === selectedId ? <circle cx={cx} cy={cy} r={7} className="pm-lanes__ring" /> : null}
                   </g>
@@ -116,7 +119,7 @@ function LaneDrawing({ nodes, selectedId, playingId }: { readonly nodes: readonl
           );
         })}
       </svg>
-      <figcaption className="bl-meta">Lanes by branch · time runs downward · 0:00 to {clock(maxTick)}</figcaption>
+      <figcaption className="bl-meta">Timelines by branch · time runs downward · 0:00 to {clock(maxTick)} · click a node to inspect it</figcaption>
     </figure>
   );
 }

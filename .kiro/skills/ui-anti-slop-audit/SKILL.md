@@ -12,7 +12,7 @@ Rules source: `.kiro/steering/warm-ivory-ui.md` and `AGENTS.md`. Detail source: 
 ## Procedure
 Repeat every step for both seats (`#/seat/opsarena`, `#/seat/talktrack`) and for the launcher.
 
-1. **Render and inspect.** Serve the built site. Open each route and take a screenshot at 1280x800 and 390x844. Look at the screenshot. Reject generic dashboards, neon, dark theme, gradients or card-grid filler. Confirm warm-ivory canvas, dark ink, the ruled time column, and Source Sans 3 and IBM Plex Mono actually loaded (`document.fonts`).
+1. **Render and inspect.** Serve the built site. Open each route and take a screenshot at 1280x800 and 390x844. Look at the screenshot. Reject generic dark dashboards, neon, dark theme and cartoon clutter. Confirm the bright warm canvas, deep ink, coloured pane caps and tactile keys from `.kiro/steering/warm-ivory-ui.md`, the ruled time column, and that Source Sans 3 and IBM Plex Mono actually loaded (`document.fonts`). Confirm every gauge states its value in words.
 2. **DOM and accessibility tree.** Use `page.accessibility.snapshot()` or an ARIA snapshot. Check one `h1`, one `main`, named landmarks, skip links, labelled controls, table captions, disclosure state. No `div` or `span` buttons. No unnamed interactive nodes.
 3. **Contrast.** Compute from rendered computed styles, not from tokens. Text must be at least 7:1. Essential controls, focus ring and state glyphs at least 3:1. Check default, hover, focus, disabled and armed states.
 4. **Mobile 360px.** Set viewport 360x740 (also 390x844). Assert `document.documentElement.scrollWidth <= clientWidth` at rest and with a picker open. Check long IDs wrap and touch targets are at least 44px.

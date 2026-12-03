@@ -121,7 +121,12 @@ export function People({ people, headingId }: { readonly people: readonly People
           {people.map((p) => (
             <tr key={p.id}>
               <th scope="row">{p.label}</th>
-              <td className="bl-num">{percent(p.trustBp)}</td>
+              <td className="bl-num">
+                {percent(p.trustBp)}
+                <span className="talk-meter" data-tone={p.trustBp >= 6000 ? "high" : p.trustBp >= 3000 ? "mid" : "low"} aria-hidden="true">
+                  <span className="talk-meter__fill" style={{ transform: `scaleX(${String(Math.min(1, Math.max(0, p.trustBp / 10000)))})` }} />
+                </span>
+              </td>
               <td className="bl-num">{percent(p.pressureBp)}</td>
               <td className="bl-num">{String(p.tickets)}</td>
             </tr>

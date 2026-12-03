@@ -33,20 +33,23 @@ export function over(top: readonly [number, number, number, number], under: Rgb)
   return [r * a + under[0] * (1 - a), g * a + under[1] * (1 - a), b * a + under[2] * (1 - a)];
 }
 
-/** 06b §2 ledger rows: ink tokens × substrate tokens with published two-decimal ratios. */
+/**
+ * 06b §2 ledger rows: ink tokens × substrate tokens with published two-decimal ratios, republished
+ * for the founder-approved vibrant tactile palette (PR #11). Same pairs, same 7:1 and 3:1 floors.
+ */
 export const TEXT_INKS = ["--ink", "--ink-secondary", "--ink-caption", "--spruce", "--ochre", "--oxide", "--blue", "--slate"] as const;
 export const GRAPHIC_INKS = ["--control-edge", "--focus"] as const;
 export const SUBSTRATES = ["--sheet", "--canvas", "--well", "--float", "--selection", "--arming-surface"] as const;
 
 export const PUBLISHED: Readonly<Record<string, readonly number[]>> = {
-  "--ink": [15.11, 13.72, 12.42, 15.37, 12.73, 12.71],
-  "--ink-secondary": [10.03, 9.11, 8.24, 10.2, 8.45, 8.44],
-  "--ink-caption": [8.82, 8.01, 7.25, 8.97, 7.43, 7.42],
-  "--spruce": [8.61, 7.81, 7.07, 8.75, 7.25, 7.24],
-  "--ochre": [8.7, 7.9, 7.15, 8.85, 7.33, 7.32],
-  "--oxide": [8.7, 7.9, 7.15, 8.85, 7.33, 7.32],
-  "--blue": [9.16, 8.32, 7.53, 9.32, 7.72, 7.71],
-  "--slate": [8.56, 7.77, 7.04, 8.71, 7.21, 7.21],
-  "--control-edge": [4.75, 4.31, 3.9, 4.83, 4.0, 3.99],
-  "--focus": [8.61, 7.82, 7.08, 8.76, 7.25, 7.25],
+  "--ink": [16.95, 15.71, 14.63, 17.11, 14.63, 15.26],
+  "--ink-secondary": [11.81, 10.95, 10.2, 11.92, 10.2, 10.63],
+  "--ink-caption": [10.15, 9.41, 8.76, 10.24, 8.76, 9.13],
+  "--spruce": [8.92, 8.27, 7.7, 9.0, 7.7, 8.03],
+  "--ochre": [8.91, 8.26, 7.7, 9.0, 7.7, 8.02],
+  "--oxide": [9.55, 8.85, 8.25, 9.64, 8.25, 8.6],
+  "--blue": [11.09, 10.27, 9.57, 11.19, 9.57, 9.98],
+  "--slate": [9.22, 8.55, 7.96, 9.31, 7.96, 8.3],
+  "--control-edge": [4.78, 4.43, 4.13, 4.83, 4.13, 4.3],
+  "--focus": [6.23, 5.77, 5.38, 6.29, 5.38, 5.61],
 };

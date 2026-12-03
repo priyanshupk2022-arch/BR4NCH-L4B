@@ -26,14 +26,21 @@ function AxisRow({ axis, live, onInspect }: { readonly axis: AxisView; readonly 
   const state = axis.result === "met" ? "grade-met" : axis.result === "partly-met" ? "grade-partly-met" : axis.result === "unmet" ? "grade-unmet" : "grade-not-assessed";
   const details = live?.criteria[axis.id] ?? [];
   return (
-    <tr className="pm-axis">
+    <tr className="pm-axis" data-result={axis.result}>
       <th scope="row" className="pm-axis__name">
         {axis.name}
       </th>
       <td className="pm-axis__result">
         <StateLabel state={state} word={RESULT_WORD[axis.result]} />
       </td>
-      <td className="bl-num pm-axis__score">{axis.scoreBp === null ? "—" : percent(axis.scoreBp)}</td>
+      <td className="bl-num pm-axis__score">
+        {axis.scoreBp === null ? "—" : percent(axis.scoreBp)}
+        {axis.scoreBp === null ? null : (
+          <span className="pm-meter" aria-hidden="true">
+            <span className="pm-meter__fill" style={{ transform: `scaleX(${String(Math.min(1, Math.max(0, axis.scoreBp / 10000)))})` }} />
+          </span>
+        )}
+      </td>
       <td className="pm-axis__basis">{axis.basis}</td>
       <td className="pm-axis__reason">
         <Disclosure summary={`Reason · ${axis.name}`}>

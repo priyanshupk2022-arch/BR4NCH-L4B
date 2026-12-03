@@ -1,29 +1,60 @@
-/* Warm-ivory design tokens. Source: blueprint/06b-ui-design-and-motion.md section 2. Values are exact; components never hardcode colours. */
+/*
+ * BranchLab design tokens. Founder-approved vibrant tactile game palette (PR #11), evolved from
+ * blueprint/06b-ui-design-and-motion.md section 2: a bright warm canvas, deep jewel-tone inks that
+ * keep >=7:1 on every substrate and tint, vivid graphic colours that keep >=3:1, and tactile depth
+ * tokens. Components never hardcode colours; every value lives here.
+ */
 :root {
   color-scheme: light;
-  --canvas: #F4F2EB;
-  --sheet: #FFFDF7;
-  --well: #EAE7DD;
+  --canvas: #F8F5EE;
+  --sheet: #FFFEFA;
+  --well: #F1EDE3;
   --float: #FFFFFF;
-  --selection: #E6EAF0;
-  --arming-surface: #F5E8D4;
-  --ink: #182823;
-  --ink-secondary: #32453F;
-  --ink-caption: #404C46;
-  --spruce: #20543E;
-  --ochre: #68420D;
-  --oxide: #812F2A;
-  --blue: #204A6B;
-  --slate: #414D53;
-  --control-edge: #68756C;
-  --focus: #154E79;
-  --rule: rgb(24 40 35 / 18%);
-  --rule-soft: rgb(24 40 35 / 10%);
-  --float-shadow: 0 1px 2px rgb(24 40 35 / 8%), 0 6px 18px rgb(24 40 35 / 10%);
-  --action-fill: var(--ink);
-  --action-ink: var(--sheet);
-  --action-hover: #243E35;
-  --action-down: #101D18;
+  --selection: #EEEBFF;
+  --arming-surface: #FFF0DA;
+  --ink: #151A33;
+  --ink-secondary: #2F3555;
+  --ink-caption: #393F5F;
+  --spruce: #03543A;
+  --ochre: #733A00;
+  --oxide: #8A0E2B;
+  --blue: #3322A0;
+  --slate: #3F4660;
+  --control-edge: #6A7093;
+  --focus: #4F46E5;
+  --rule: rgb(21 26 51 / 16%);
+  --rule-soft: rgb(21 26 51 / 9%);
+  --float-shadow: 0 2px 4px rgb(21 26 51 / 8%), 0 10px 28px rgb(21 26 51 / 14%);
+  /* Vivid graphic colours: fills, rails, meters and edges. Each keeps >=3:1 on every surface. */
+  --emerald: #059669;
+  --teal: #0D9488;
+  --indigo: #4F46E5;
+  --violet: #7C3AED;
+  --amber: #C2620A;
+  --crimson: #DC2645;
+  /* Deep fills that carry white text at >=7:1. */
+  --emerald-deep: #065F46;
+  --indigo-deep: #3730A3;
+  --violet-deep: #5B21B6;
+  --crimson-deep: #9F1239;
+  /* Light tints behind cards and badges. Every text ink keeps >=7:1 on each. */
+  --emerald-tint: #E3F8EE;
+  --teal-tint: #E0F6F4;
+  --indigo-tint: #ECEEFF;
+  --violet-tint: #F2ECFF;
+  --amber-tint: #FFF3DC;
+  --crimson-tint: #FFEBEE;
+  /* Tactile depth: a solid lip under raised controls and soft elevation under cards. */
+  --lip-action: #231C6E;
+  --lip-quiet: rgb(21 26 51 / 28%);
+  --lip-press: 3px;
+  --elev-1: 0 1px 0 rgb(21 26 51 / 6%), 0 2px 6px rgb(21 26 51 / 6%);
+  --elev-2: 0 2px 0 rgb(21 26 51 / 6%), 0 8px 22px rgb(21 26 51 / 10%);
+  --elev-hover: 0 3px 0 rgb(21 26 51 / 8%), 0 14px 30px rgb(21 26 51 / 14%);
+  --action-fill: #4338CA;
+  --action-ink: var(--float);
+  --action-hover: #3730A3;
+  --action-down: #2E2785;
   --link: var(--blue);
   --state-nominal: var(--spruce);
   --state-degraded: var(--ochre);
@@ -41,14 +72,16 @@
   --state-promise-missed: var(--oxide);
   --state-fork-active: var(--blue);
   --state-retired-readonly: var(--slate);
-  --plot-a: var(--ink);
-  --plot-b: var(--blue);
-  --plot-harm: var(--oxide);
-  --plot-pressure: var(--ochre);
-  --plot-proof: var(--spruce);
-  --radius-sheet: 0px;
-  --radius-field: 4px;
-  --radius-popover: 6px;
+  --plot-a: var(--indigo);
+  --plot-b: var(--violet);
+  --plot-harm: var(--crimson);
+  --plot-pressure: var(--amber);
+  --plot-proof: var(--emerald);
+  --radius-sheet: 18px;
+  --radius-card: 14px;
+  --radius-field: 10px;
+  --radius-popover: 12px;
+  --radius-pill: 999px;
   --hairline: 1px;
   --data-line: 2px;
   --focus-line: 3px;
@@ -313,6 +346,12 @@
     --slate: CanvasText;
     --control-edge: ButtonText;
     --focus: Highlight;
+    --emerald: CanvasText;
+    --teal: CanvasText;
+    --indigo: CanvasText;
+    --violet: CanvasText;
+    --amber: CanvasText;
+    --crimson: CanvasText;
     --rule: CanvasText;
     --rule-soft: CanvasText;
     --action-fill: ButtonFace;
@@ -321,6 +360,11 @@
     --action-down: ButtonFace;
     --link: LinkText;
     --float-shadow: none;
+    --elev-1: none;
+    --elev-2: none;
+    --elev-hover: none;
+    --lip-action: ButtonText;
+    --lip-quiet: ButtonText;
   }
 }
 
@@ -331,5 +375,8 @@
     --sheet: var(--float);
     --well: var(--float);
     --float-shadow: none;
+    --elev-1: none;
+    --elev-2: none;
+    --elev-hover: none;
   }
 }

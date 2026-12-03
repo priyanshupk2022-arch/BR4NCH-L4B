@@ -48,6 +48,12 @@ function labelOf(options: readonly OptionView[], id: string): string {
   return options.find((o) => o.id === id)?.label ?? id;
 }
 
+/** One or two letters for a stakeholder avatar badge, e.g. "Public status page" → "PS". Decorative. */
+export function initials(label: string): string {
+  const words = label.split(/[\s/·-]+/).filter((w) => /^[\p{L}\p{N}]/u.test(w));
+  return words.slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("") || "?";
+}
+
 export function citesOf(c: ClauseDraft): readonly string[] {
   return c.cites ?? (c.evidence === null ? [] : [c.evidence]);
 }
@@ -174,7 +180,7 @@ export function Composer({ view, draft, setDraft, openGroup, setOpenGroup, head,
         {GROUPS.map(([id, title]) => {
           const isOpen = openGroup === id;
           return (
-            <li key={id} className="talk-group">
+            <li key={id} className="talk-group" data-open={isOpen ? "true" : "false"}>
               <h3 className="talk-group__head">
                 <button type="button" className="talk-group__toggle" aria-expanded={isOpen} aria-controls={`${ids}-${id}`} onClick={() => setOpenGroup(id)}>
                   <span className="talk-group__title">{title}</span>
@@ -185,8 +191,8 @@ export function Composer({ view, draft, setDraft, openGroup, setOpenGroup, head,
                 {id === "recipients" ? (
                   <fieldset className="bl-field">
                     <legend>Send from incident lead (you) to</legend>
-                    {pagedRecipients.map((r) => (
-                      <label key={r.id} className="bl-choice">
+                    {pagedRecipients.map((r, i) => (
+                      <label key={r.id} className="bl-choice talk-recipient" data-checked={draft.recipients.includes(r.id) ? "true" : "false"}>
                         <input
                           type="checkbox"
                           checked={draft.recipients.includes(r.id)}
@@ -195,6 +201,7 @@ export function Composer({ view, draft, setDraft, openGroup, setOpenGroup, head,
                             edit({ ...draft, recipients: event.target.checked ? [...draft.recipients, r.id] : draft.recipients.filter((x) => x !== r.id) });
                           }}
                         />
+                        <span className="talk-avatar" data-tone={String(i % 5)} data-initial={initials(r.label)} aria-hidden="true" />
                         <span>{r.label}</span>
                       </label>
                     ))}
