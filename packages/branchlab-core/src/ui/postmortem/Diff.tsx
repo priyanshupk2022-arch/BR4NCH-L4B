@@ -7,6 +7,34 @@ import { clock } from "../format.ts";
 import { StateLabel } from "../primitives.tsx";
 import type { CompareView } from "../view.ts";
 
+type Sign = "up" | "down" | "flat";
+
+/** Direction of a signed B − A text ("+500 offers", "−1:00 earlier", "0.00 pp"). Direction only, never good or bad. */
+export function signOf(delta: string): Sign {
+  const t = delta.trim();
+  if (t.startsWith("+")) return "up";
+  if (t.startsWith("\u2212") || t.startsWith("-")) return "down";
+  return "flat";
+}
+
+const ARROW: Readonly<Record<Sign, string>> = {
+  up: "M6 2 10.5 8h-9Z",
+  down: "M6 10 1.5 4h9Z",
+  flat: "M2 4.5h8M2 7.5h8",
+};
+
+function DeltaPill({ delta }: { readonly delta: string }) {
+  const sign = signOf(delta);
+  return (
+    <span className="pm-delta" data-sign={sign}>
+      <svg className="pm-delta__glyph" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+        <path d={ARROW[sign]} />
+      </svg>
+      {delta}
+    </span>
+  );
+}
+
 export function Diff({ compare }: { readonly compare: CompareView }) {
   return (
     <>
@@ -67,7 +95,7 @@ export function Diff({ compare }: { readonly compare: CompareView }) {
                 {r.b}
               </td>
               <td className="bl-num" data-label="B minus A">
-                {r.delta}
+                <DeltaPill delta={r.delta} />
               </td>
             </tr>
           ))}

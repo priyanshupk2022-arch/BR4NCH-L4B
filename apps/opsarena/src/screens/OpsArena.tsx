@@ -5,7 +5,7 @@
  * probe, an applied change, an explicit wait or a confirmed finish reaches `onIntent`.
  */
 import { ArmedPreview, CommitButton, IncidentHUD, RoleLabel, SkipLinks, StateLabel, StatusRegion, clock, costText } from "@branchlab/core/ui";
-import type { CommandView, OpsView } from "@branchlab/core/ui";
+import type { CommandView, OpsView, Severity } from "@branchlab/core/ui";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { Receipts, Room } from "../ops/IncidentFeed.tsx";
@@ -54,10 +54,79 @@ const FINISH: readonly (readonly [FinishIntent, string])[] = [
   ["unresolved", "End unresolved"],
 ];
 
+const HEALTH_WORD: Readonly<Record<Severity, string>> = { nominal: "Healthy", degraded: "Degraded", critical: "Critical" };
+const HEALTH_LIT: Readonly<Record<Severity, number>> = { nominal: 3, degraded: 2, critical: 1 };
+
+/** Segmented meter: lit segments are drawn, the rest stay as empty slots. Decorative beside its words. */
+function Segments({ lit, of, tone }: { readonly lit: number; readonly of: number; readonly tone: string }) {
+  return (
+    <span className="ops-gauge__segments" data-tone={tone} aria-hidden="true">
+      {Array.from({ length: of }, (_, i) => (
+        <span key={i} className={i < lit ? "ops-gauge__seg ops-gauge__seg--lit" : "ops-gauge__seg"} />
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Live game meters read straight from the engine projection: incident clock against the scenario
+ * horizon, service health from the measured harm severity, and recovery proof from the accepted
+ * change's qualifying windows. Every meter states its value in words; the bars repeat it.
+ */
+function Gauges({ view }: { readonly view: OpsView }) {
+  const c = view.header.clock;
+  const horizon = Math.max(1, c.horizon);
+  const used = Math.min(1, Math.max(0, c.tick / horizon));
+  const urgency = used >= 0.75 ? "critical" : used >= 0.5 ? "degraded" : "nominal";
+  const severity = view.alert.harm.severity;
+  const change = view.change;
+  const passed = change === null ? 0 : change.windows.filter((w) => w.pass).length;
+  return (
+    <ul className="ops-gauges" aria-label="Live meters">
+      <li className="ops-gauge" data-tone={urgency}>
+        <span className="ops-gauge__label">Incident clock</span>
+        <span className="ops-gauge__value bl-num">
+          {clock(c.tick)} of {clock(c.horizon)}
+        </span>
+        <span className="ops-gauge__track" role="meter" aria-label="Incident clock" aria-valuemin={0} aria-valuemax={c.horizon} aria-valuenow={Math.min(c.tick, c.horizon)} aria-valuetext={`${clock(c.tick)} of ${clock(c.horizon)}`}>
+          <span className="ops-gauge__fill" style={{ transform: `scaleX(${String(used)})` }} />
+        </span>
+      </li>
+      <li className="ops-gauge" data-tone={severity}>
+        <span className="ops-gauge__label">Service health</span>
+        <span className="ops-gauge__value">{HEALTH_WORD[severity]}</span>
+        <span className="ops-gauge__track ops-gauge__track--segments" role="meter" aria-label="Service health" aria-valuemin={0} aria-valuemax={3} aria-valuenow={HEALTH_LIT[severity]} aria-valuetext={HEALTH_WORD[severity]}>
+          <Segments lit={HEALTH_LIT[severity]} of={3} tone={severity} />
+        </span>
+      </li>
+      <li className="ops-gauge" data-tone={change === null ? "idle" : passed >= change.required ? "nominal" : "proof"}>
+        <span className="ops-gauge__label">Recovery proof</span>
+        {change === null ? (
+          <>
+            <span className="ops-gauge__value">No change applied yet</span>
+            <span className="ops-gauge__track ops-gauge__track--segments" aria-hidden="true">
+              <Segments lit={0} of={2} tone="idle" />
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="ops-gauge__value bl-num">
+              {passed}/{change.required} windows
+            </span>
+            <span className="ops-gauge__track ops-gauge__track--segments" role="meter" aria-label="Recovery proof" aria-valuemin={0} aria-valuemax={change.required} aria-valuenow={Math.min(passed, change.required)} aria-valuetext={`${String(passed)} of ${String(change.required)} qualifying windows`}>
+              <Segments lit={Math.min(passed, change.required)} of={Math.max(1, change.required)} tone={passed >= change.required ? "nominal" : "proof"} />
+            </span>
+          </>
+        )}
+      </li>
+    </ul>
+  );
+}
+
 function AlertPair({ view, headingRef }: { readonly view: OpsView; readonly headingRef: Ref<HTMLHeadingElement> }) {
   const { harm, endpoint } = view.alert;
   return (
-    <section className="ops-alert" aria-labelledby="page-title" id="evidence-alert">
+    <section className="ops-alert" aria-labelledby="page-title" id="evidence-alert" data-severity={harm.severity}>
       <h1 id="page-title" tabIndex={-1} ref={headingRef} className="ops-alert__title">
         {view.target.name} paged
       </h1>
@@ -83,6 +152,7 @@ function AlertPair({ view, headingRef }: { readonly view: OpsView; readonly head
         </StateLabel>
       </p>
       <p className="ops-alert__objective">{view.hook}</p>
+      <Gauges view={view} />
     </section>
   );
 }
@@ -125,7 +195,7 @@ function FinishReview({ view, head, held, onFinish }: { readonly view: OpsView; 
             setArmedAt(null);
             reviewRef.current?.focus();
           }}
-          commit={<CommitButton label={`Finish run · ${FINISH.find(([k]) => k === intent)?.[1] ?? intent}`} armKey={armKey} onCommit={() => onFinish(intent)} disabled={held !== null} />}
+          commit={<CommitButton label={`Finish run · ${FINISH.find(([k]) => k === intent)?.[1] ?? intent}`} armKey={armKey} onCommit={() => onFinish(intent)} disabled={held !== null} sfx={intent === "close" ? "victory" : "click"} />}
         >
           <p>Finishing ends incident time at {clock(view.header.clock.tick)}. Ending a run alone cannot certify recovery.</p>
           <p>Current proof · {proof}</p>
@@ -144,7 +214,7 @@ function Verdict({ view, ids }: { readonly view: OpsView; readonly ids: string }
   if (view.verdict === null) return null;
   const v = view.verdict;
   return (
-    <section className="ops-verdict" aria-labelledby={`${ids}-verdict`}>
+    <section className="ops-verdict" aria-labelledby={`${ids}-verdict`} data-outcome={v.state === "restored" ? "restored" : "not-restored"}>
       <h2 id={`${ids}-verdict`}>{v.statement}</h2>
       {v.state === "restored" ? (
         <StateLabel state="grade-restored-with-ttr" word="Restored">
@@ -278,6 +348,9 @@ export function OpsArenaScreen({ view, onIntent, headingRef, status, held = null
             </button>
           </div>
 
+          <p className="ops-hint">
+            {deck === "investigate" ? "Tap an action card to read the service, or type a command below. Reading the board is free." : "Pick a fix, review it, then apply. Nothing changes until you confirm."}
+          </p>
           {deck === "investigate" ? (
             <ProbeChips view={view} held={holding} onProbe={probe} />
           ) : (

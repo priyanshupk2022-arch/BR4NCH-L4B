@@ -2,6 +2,10 @@
 
 **Rehearse one production incident from two seats, then rewind any decision and play the other future.**
 
+**▶ Play now: [priyanshupk2022-arch.github.io/BR4NCH-L4B](https://priyanshupk2022-arch.github.io/BR4NCH-L4B/)** · no install, no account, works offline.
+
+Pick a crisis → make your move → fork time in under 16 ms.
+
 BranchLab is a browser game for on-call engineers and the people who write the customer updates. One fictional checkout outage runs in two connected seats:
 
 - **OpsArena**, the SRE war room: read telemetry, buy probes with incident time, stage a rollback or a bypass, and prove recovery with fresh windows.
@@ -11,11 +15,13 @@ After either run you get a four-axis debrief (service, evidence, collateral dama
 
 **Who it is for.** Solo engineers who want deliberate incident practice without a team exercise, and teams who want a shared, replayable postmortem artefact.
 
+**How it feels.** A bright, tactile mission board: colour-coded action cards you tap instead of guessing commands, live meters for the incident clock, service health and recovery proof, stakeholder cards with avatars and trust bars, and a postmortem multiverse tree with animated score meters and ▲/▼ delta pills. Every meter reads the deterministic engine; nothing on screen is invented. Optional synthesized micro-sounds (Web Audio, no files, off by default) sit behind the **Sound** pill.
+
 **Why it matters.** Real incidents happen once. BranchLab's engine is deterministic: the same seed and the same decisions give byte-identical outcomes in every browser, in Node and in the Edge verifier, so "what if we had rolled back at 1:30?" has an exact answer.
 
 ## Play
 
-- Live site: `https://<owner>.github.io/BR4NCH-L4B/` (hash routes: `#/seat/opsarena`, `#/seat/talktrack`, `#/daily/opsarena`).
+- Live site: [`https://priyanshupk2022-arch.github.io/BR4NCH-L4B/`](https://priyanshupk2022-arch.github.io/BR4NCH-L4B/) (hash routes: `#/seat/opsarena`, `#/seat/talktrack`, `#/daily/opsarena`).
 - Offline: download `offline/branchlab.html` from the site or the CI artifact and open it directly. It contains both seats, the engine, the fonts and the catalogue, and makes no network request.
 - Working copy: `npm install && npm run dev`. `npm run build` writes `dist/` (the site), `dist/offline/branchlab.html` and the edition and archive manifests.
 
@@ -42,7 +48,7 @@ Each hosted capability has a 4-second deadline, a visible fallback within 5 seco
 This repository was built spec-first with Kiro:
 
 - **Specs:** `.kiro/specs/01-branchlab-core-engine` through `08-milestone-9`, each with EARS requirements, a design and a task list checked off only with passing evidence.
-- **Steering:** `.kiro/steering/` holds the deterministic-engine, product-structure, scenario, warm-ivory UI and release rules that every session loads.
+- **Steering:** `.kiro/steering/` holds the deterministic-engine, product-structure, scenario, UI (`warm-ivory-ui.md`, now the founder-approved vibrant tactile game rules) and release rules that every session loads.
 - **Hooks:** `.kiro/hooks/` run the typecheck, the determinism suite and scenario validation on save.
 - **Skills:** `.kiro/skills/` hold the scenario solvability check and the UI anti-slop audit.
 - `AGENTS.md` and `blueprint/` are the read-only contract the specs trace back to.

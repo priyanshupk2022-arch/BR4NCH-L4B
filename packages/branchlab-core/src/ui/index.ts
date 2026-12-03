@@ -8,6 +8,8 @@ export type { IncidentHUDProps } from "./IncidentHUD.tsx";
 export { ScenarioPicker } from "./ScenarioPicker.tsx";
 export type { ScenarioPickerProps } from "./ScenarioPicker.tsx";
 export { FontCredits, FONT_CREDITS } from "./credits.tsx";
+export { cueFor, playCue, setSoundEnabled, soundEnabled, soundSupported, subscribeSound } from "./sound.ts";
+export type { Cue } from "./sound.ts";
 
 export {
   ArmedPreview,

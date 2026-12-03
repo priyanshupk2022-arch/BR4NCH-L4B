@@ -31,7 +31,7 @@ export function BranchList({ nodes, selectedId, label, onInspect, onFork }: Bran
               <button type="button" className="bl-button bl-button--quiet" onClick={() => onInspect(n.id)} aria-pressed={n.id === selectedId}>
                 Inspect
               </button>
-              <button type="button" className="bl-button bl-button--quiet" onClick={() => onFork(n.id)}>
+              <button type="button" className="bl-button bl-button--quiet pm-list__fork" data-sfx="fork" onClick={() => onFork(n.id)}>
                 Fork
                 <span className="bl-visually-hidden"> from {label(n)}</span>
               </button>

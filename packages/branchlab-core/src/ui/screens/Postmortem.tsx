@@ -304,7 +304,10 @@ export function Postmortem({ view, onIntent, headingRef, status, community, host
                 ) : null}
               </p>
               <div className="pm-selected__actions">
-                <button type="button" className="bl-button" onClick={() => onIntent({ kind: "fork", nodeId: node.id })} disabled={node.kind === "start" && view.branches.length === 0}>
+                <button type="button" className="bl-button pm-fork" data-sfx="fork" onClick={() => onIntent({ kind: "fork", nodeId: node.id })} disabled={node.kind === "start" && view.branches.length === 0}>
+                  <svg className="pm-fork__icon" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+                    <path d="M5 2v14M5 7c0 3 3 3.5 6 3.5h3M11 7.5l3 3-3 3" />
+                  </svg>
                   Fork &amp; Replay From Here
                 </button>
                 <label className="bl-label pm-compare">

@@ -5,7 +5,7 @@
  * reading suggestions cost 0s; only an exact probe on Enter or a chip activation is issued, and a
  * change opens its review instead. Unsupported text keeps the buffer and reports "Time used 0s".
  */
-import { Disclosure, Mark, StateLabel, Toolbar, clock, costText } from "@branchlab/core/ui";
+import { Disclosure, Mark, StateLabel, Toolbar, clock, costText, playCue } from "@branchlab/core/ui";
 import type { CommandView, OpsView } from "@branchlab/core/ui";
 import { useId, useMemo, useState } from "react";
 import type { KeyboardEvent, Ref } from "react";
@@ -63,6 +63,35 @@ export function resolve(input: string, view: Pick<OpsView, "commands" | "aliases
 
 /* ---------------------------------------------------------------- chips */
 
+type Tone = "teal" | "indigo" | "violet" | "amber";
+
+/** Colour and icon family for a quick-action card, from the command's first word. Presentation only. */
+export function toneOf(text: string): Tone {
+  const verb = normalize(text).split(" ")[0] ?? "";
+  if (verb === "status" || verb === "health" || verb === "check") return "teal";
+  if (verb === "logs" || verb === "log" || verb === "trace" || verb === "tail") return "indigo";
+  if (verb === "inspect" || verb === "diff" || verb === "describe" || verb === "show") return "violet";
+  return "amber";
+}
+
+const ICON: Readonly<Record<Tone, string>> = {
+  teal: "M2 11h4l2-6 4 12 2-6h4",
+  indigo: "M3 5h14M3 10h10M3 15h12",
+  violet: "M8.5 3a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11ZM12.5 13l4.5 4.5",
+  amber: "M11 2 4 11h5l-1 7 7-9h-5Z",
+};
+
+function ActionIcon({ text }: { readonly text: string }) {
+  const tone = toneOf(text);
+  return (
+    <span className="bl-chip__icon" data-tone={tone} aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 20 20" focusable="false">
+        <path d={ICON[tone]} />
+      </svg>
+    </span>
+  );
+}
+
 export function ProbeChips({ view, held, onProbe }: { readonly view: OpsView; readonly held: string | null; readonly onProbe: (command: CommandView) => void }) {
   const ids = useId();
   return (
@@ -76,6 +105,7 @@ export function ProbeChips({ view, held, onProbe }: { readonly view: OpsView; re
           disabled: !c.available || held !== null,
           label: (
             <>
+              <ActionIcon text={c.text} />
               <span className="bl-chip__verb">{c.text}</span>
               <span className="bl-chip__cost">{costText(c.costTicks)}</span>
             </>
@@ -135,10 +165,12 @@ export function Terminal({ view, inputRef, held, onProbe, onStage, onEdit, input
   const submit = (command: CommandView) => {
     if (!command.available) {
       setError(`${command.text} is not available now: ${command.reason ?? "no reason supplied"}. Time used 0s.`);
+      playCue("alert");
       return;
     }
     if (held !== null) {
       setError(`${held}. Time used 0s.`);
+      playCue("alert");
       return;
     }
     remember(command.text);
@@ -203,6 +235,7 @@ export function Terminal({ view, inputRef, held, onProbe, onStage, onEdit, input
     if (normalize(input) === "") return;
     const example = view.chips[0]?.text ?? view.commands[0]?.text ?? "";
     setError(`“${input.trim()}” is not a supported command. Try ${example}. Time used 0s.`);
+    playCue("alert");
     setOpen(options.length > 0);
   };
 
@@ -255,6 +288,7 @@ export function Terminal({ view, inputRef, held, onProbe, onStage, onEdit, input
         {error === null ? null : <Mark kind="critical" />}
         <span>{preview}</span>
       </p>
+      {error === null ? null : <p className="ops-terminal__quip">No harm done: the clock did not move. Tap an action card or pick a suggestion and try again.</p>}
       <ul id={listId} role="listbox" aria-label="Suggestions" className="ops-suggest" hidden={!expanded}>
         {options.map((c, i) => (
           <li

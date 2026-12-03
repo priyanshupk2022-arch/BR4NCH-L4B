@@ -11,6 +11,7 @@ import { clock, count, money, percent, UNKNOWN_TEXT } from "./format.ts";
 import { stateEntry, ROLE_MARK } from "./states.ts";
 import type { AliasRole, MarkKind, StateKey, StateRole } from "./states.ts";
 import type { ClockView, RunHeaderView, SamplePoint, SaveView, Ticks, ValueFormat } from "./view.ts";
+import type { Cue } from "./sound.ts";
 
 /* ---------- Marks ---------- */
 
@@ -400,6 +401,8 @@ export interface CommitButtonProps {
   readonly disabled?: boolean;
   readonly describedBy?: string;
   readonly buttonRef?: Ref<HTMLButtonElement>;
+  /** Optional micro-sound played on activation when sound is on (default: confirm chime). */
+  readonly sfx?: Cue;
 }
 
 /**
@@ -407,7 +410,7 @@ export interface CommitButtonProps {
  * reviewed payload; key repeat and repeated activation are ignored. Pointer press moves only
  * the inner plate one pixel; the hitbox never moves (06b §3 B · press).
  */
-export function CommitButton({ label, armKey, onCommit, disabled = false, describedBy, buttonRef }: CommitButtonProps) {
+export function CommitButton({ label, armKey, onCommit, disabled = false, describedBy, buttonRef, sfx = "click" }: CommitButtonProps) {
   const fired = useRef<string | null>(null);
   const [pressed, setPressed] = useState(false);
   const release = useCallback(() => setPressed(false), []);
@@ -419,6 +422,7 @@ export function CommitButton({ label, armKey, onCommit, disabled = false, descri
       disabled={disabled}
       aria-describedby={describedBy}
       data-pressed={pressed ? "" : undefined}
+      data-sfx={sfx}
       onPointerDown={(event) => {
         if (event.button === 0) setPressed(true);
       }}

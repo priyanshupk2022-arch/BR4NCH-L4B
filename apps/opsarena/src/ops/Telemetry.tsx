@@ -47,7 +47,7 @@ function Detail({ m, horizon, threshold }: { readonly m: MeasureView; readonly h
 export function MeasureRow({ m, horizon }: { readonly m: MeasureView; readonly horizon: number }) {
   const threshold = m.threshold ?? null;
   return (
-    <li className="ops-measure" data-measure={m.id}>
+    <li className="ops-measure" data-measure={m.id} data-sample={m.latest.state}>
       <div className="ops-measure__head">
         <h3 className="ops-measure__label">{m.label}</h3>
         <p className="bl-meta">

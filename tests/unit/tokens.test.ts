@@ -24,32 +24,43 @@ function resolve(name: string, depth = 0): string {
   return value;
 }
 
-const EXACT_06B: Readonly<Record<string, string>> = {
-  "--canvas": "#F4F2EB",
-  "--sheet": "#FFFDF7",
-  "--well": "#EAE7DD",
+/**
+ * Exact palette and sizing values. The colours are the founder-approved vibrant tactile palette
+ * (PR #11, .kiro/steering/warm-ivory-ui.md), evolved from 06b §2 with the same roles, the same
+ * contrast floors and the same target and focus sizes.
+ */
+const EXACT_TOKENS: Readonly<Record<string, string>> = {
+  "--canvas": "#F8F5EE",
+  "--sheet": "#FFFEFA",
+  "--well": "#F1EDE3",
   "--float": "#FFFFFF",
-  "--selection": "#E6EAF0",
-  "--arming-surface": "#F5E8D4",
-  "--ink": "#182823",
-  "--ink-secondary": "#32453F",
-  "--ink-caption": "#404C46",
-  "--spruce": "#20543E",
-  "--ochre": "#68420D",
-  "--oxide": "#812F2A",
-  "--blue": "#204A6B",
-  "--slate": "#414D53",
-  "--control-edge": "#68756C",
-  "--focus": "#154E79",
-  "--action-hover": "#243E35",
-  "--action-down": "#101D18",
+  "--selection": "#EEEBFF",
+  "--arming-surface": "#FFF0DA",
+  "--ink": "#151A33",
+  "--ink-secondary": "#2F3555",
+  "--ink-caption": "#393F5F",
+  "--spruce": "#03543A",
+  "--ochre": "#733A00",
+  "--oxide": "#8A0E2B",
+  "--blue": "#3322A0",
+  "--slate": "#3F4660",
+  "--control-edge": "#6A7093",
+  "--focus": "#4F46E5",
+  "--action-hover": "#3730A3",
+  "--action-down": "#2E2785",
   "--target": "2.75rem",
   "--focus-line": "3px",
   "--time-gutter": "7ch",
 };
 
+/** Vivid graphic colours carry rails, meters and edges, so each must clear 3:1 on every substrate. */
+const VIVID = ["--emerald", "--teal", "--indigo", "--violet", "--amber", "--crimson"] as const;
+/** Deep fills carry white text; tints sit behind text, so every text ink must clear 7:1 on each. */
+const DEEP = ["--emerald-deep", "--indigo-deep", "--violet-deep", "--crimson-deep"] as const;
+const TINTS = ["--emerald-tint", "--teal-tint", "--indigo-tint", "--violet-tint", "--amber-tint", "--crimson-tint"] as const;
+
 describe("design tokens", () => {
-  it.each(Object.entries(EXACT_06B))("%s has the exact 06b value", (name, value) => {
+  it.each(Object.entries(EXACT_TOKENS))("%s has the exact palette value", (name, value) => {
     expect(tokens.get(name)).toBe(value);
   });
 
@@ -131,10 +142,23 @@ describe("contrast ledger (WCAG sRGB, unrounded)", () => {
 
   it("keeps the action label above 7:1 at rest, hover and pressed", () => {
     const label = rgb("--action-ink");
-    expect(contrast(label, rgb("--action-fill"))).toBeCloseTo(15.11, 1);
-    expect(contrast(label, rgb("--action-hover"))).toBeCloseTo(11.37, 1);
-    expect(contrast(label, rgb("--action-down"))).toBeCloseTo(17.05, 1);
+    expect(contrast(label, rgb("--action-fill"))).toBeCloseTo(7.9, 1);
+    expect(contrast(label, rgb("--action-hover"))).toBeCloseTo(9.93, 1);
+    expect(contrast(label, rgb("--action-down"))).toBeCloseTo(12.03, 1);
     for (const fill of ["--action-fill", "--action-hover", "--action-down"]) expect(contrast(label, rgb(fill))).toBeGreaterThanOrEqual(7);
+  });
+
+  it("clears 3:1 for every vivid graphic colour on every substrate and tint", () => {
+    for (const vivid of VIVID) {
+      for (const surface of [...SUBSTRATES, ...TINTS]) expect(contrast(rgb(vivid), rgb(surface)), `${vivid} on ${surface}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("clears 7:1 for every text ink on every tint, and for white text on every deep fill", () => {
+    for (const ink of TEXT_INKS) {
+      for (const tint of TINTS) expect(contrast(rgb(ink), rgb(tint)), `${ink} on ${tint}`).toBeGreaterThanOrEqual(7);
+    }
+    for (const deep of DEEP) expect(contrast(rgb("--float"), rgb(deep)), `white on ${deep}`).toBeGreaterThanOrEqual(7);
   });
 });
 
