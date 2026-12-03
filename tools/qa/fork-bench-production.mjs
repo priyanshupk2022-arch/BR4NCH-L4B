@@ -170,6 +170,9 @@ async function talkPath(page) {
 }
 
 async function openDebrief(page) {
+  // OpsArena keeps branches and the debrief link in the dock's second tab; TalkTrack shows them directly.
+  const history = page.getByRole("tab", { name: "Timeline & debrief" });
+  if ((await history.count()) > 0) await history.click();
   await page.getByRole("link", { name: "Open debrief and branch tree" }).click();
   await page.locator(".pm-run").waitFor();
   await page.getByRole("button", { name: "Chronological list" }).click();

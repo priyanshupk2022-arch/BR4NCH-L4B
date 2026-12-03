@@ -8,7 +8,7 @@
  */
 import { expect, test } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
-import { evidenceForRollback, expectClock, ready, reviewRollback } from "../ops/support.ts";
+import { evidenceForRollback, expectClock, ready, reviewRollback, showHistory } from "../ops/support.ts";
 import { debriefReady, openDebrief } from "../branch/browser.ts";
 import { FUNCTION_PORTS } from "./global-setup.ts";
 
@@ -40,6 +40,7 @@ test("A publishes a hosted moment, B plays a copy and returns it by hosted link,
   await a.page.goto(`${HOSTED}#/seat/opsarena`);
   await ready(a.page);
   await evidenceForRollback(a.page);
+  await showHistory(a.page);
   await a.page.getByRole("link", { name: "Open debrief and branch tree" }).click();
   await debriefReady(a.page);
   expect(a.requests.filter((u) => FUNCTIONS.some((f) => u.startsWith(f)))).toEqual([]);
@@ -88,6 +89,7 @@ test("a Daily attempt is previewed, consented, replayed by the verifier and show
   await page.getByRole("radio", { name: "End unresolved" }).check();
   await page.getByRole("button", { name: "Review and finish" }).click();
   await page.getByRole("button", { name: "Finish run · End unresolved" }).click();
+  await showHistory(page);
   await page.getByRole("link", { name: "Open debrief and branch tree" }).click();
   await debriefReady(page);
   const panel = page.locator(".pm-community");
@@ -110,6 +112,7 @@ test("a silent share service falls back within five seconds; a refused read name
   await page.goto(`${HOSTED}#/seat/opsarena`);
   await ready(page);
   await evidenceForRollback(page);
+  await showHistory(page);
   await page.getByRole("link", { name: "Open debrief and branch tree" }).click();
   await debriefReady(page);
   await page.route(`${FUNCTIONS[0] ?? ""}**`, () => undefined);
@@ -136,6 +139,7 @@ test("the default build has every hosted adapter unconfigured and makes no reque
   await page.goto(`${DEFAULT}#/seat/opsarena`);
   await ready(page);
   await evidenceForRollback(page);
+  await showHistory(page);
   await page.getByRole("link", { name: "Open debrief and branch tree" }).click();
   await debriefReady(page);
   await expect(page.locator(".pm-hosted")).toContainText("Hosted sharing unconfigured");

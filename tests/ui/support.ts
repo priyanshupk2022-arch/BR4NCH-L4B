@@ -81,9 +81,11 @@ export async function select(page: Page, id: string): Promise<void> {
 }
 
 /** Expand every disclosure in the main region, the widest state of each screen. */
+/** Open every disclosure and reveal every tab panel, so audits cover all secondary content. */
 export async function openAllDetails(page: Page): Promise<void> {
   await page.evaluate(() => {
     for (const d of document.querySelectorAll("main details")) if (d instanceof HTMLDetailsElement) d.open = true;
+    for (const t of document.querySelectorAll("main [role=tabpanel][hidden]")) if (t instanceof HTMLElement) t.hidden = false;
   });
 }
 

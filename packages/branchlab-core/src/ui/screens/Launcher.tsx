@@ -1,7 +1,8 @@
 /**
  * S1 · Zero-friction landing and connected-incident launcher (06a §5 S1, 06b §5).
- * Order: incident → two seat links → continue → practice/cases → files/offline/Maker.
- * Five top-level groups at most, one visible measure, no modal, login, tutorial or key.
+ * Order: incident and a three-step strip → two seat cards with Play above the fold at 1280×800 →
+ * one tabbed tray (saved runs · Daily and practice · contributed cases · offline and files), one
+ * panel open at a time. One visible measure, no modal, login, tutorial or key.
  * The QA shell renders it from labelled fixtures; the release entry renders it from the
  * session store and passes the optional local-management handlers.
  */
@@ -9,7 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Ref } from "react";
 import type { ManagedRunView } from "../../browser/session/views.ts";
 import { ENTRY_RULE, playOnce, settleMark } from "../motion.ts";
-import { ArmedPreview, CommitButton, Disclosure, SaveStatus, StateLabel, StatusRegion } from "../primitives.tsx";
+import { ArmedPreview, CommitButton, Disclosure, SaveStatus, StateLabel, StatusRegion, Tabs } from "../primitives.tsx";
+import type { TabItem } from "../primitives.tsx";
 import type { EntryLinkView, LauncherView, SeatKey } from "../view.ts";
 
 /** Role badge and mission icon for each seat. Presentation only; the seat data comes from the view. */
@@ -18,26 +20,40 @@ const SEAT_ROLE: Readonly<Record<SeatKey, string>> = {
   talk: "Comms lead",
 };
 
-function SeatIcon({ seat }: { readonly seat: SeatKey }) {
+/**
+ * Mission artwork header for each seat card. Decorative only (aria-hidden): it pictures the seat's
+ * board in token colours and never prints a number, so it cannot disagree with the engine.
+ */
+function SeatArt({ seat }: { readonly seat: SeatKey }) {
   return seat === "ops" ? (
-    <svg className="bl-seat__icon" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-      <rect className="bl-seat__icon-plate" x="3" y="7" width="34" height="24" rx="6" />
-      <path className="bl-seat__icon-line" d="M8 21h6l3-7 5 12 3-5h7" />
-      <path className="bl-seat__icon-base" d="M14 35h12" />
+    <svg className="bl-seat__svg" viewBox="0 0 360 112" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+      <path className="bl-art__wire" d="M58 56H122M178 56H222M262 56C280 56 282 30 300 30M262 56C280 56 282 82 300 82" />
+      <path className="bl-art__pulse" d="M20 96h40l8-14 10 24 8-10h44l8-16 10 28 8-12h40l8-10 10 18 8-8h118" />
+      <rect className="bl-art__node bl-art__node--ok" x="18" y="40" width="40" height="32" rx="9" />
+      <rect className="bl-art__node bl-art__node--hot" x="122" y="34" width="56" height="44" rx="11" />
+      <circle className="bl-art__ring" cx="150" cy="56" r="8" />
+      <rect className="bl-art__node bl-art__node--warn" x="222" y="40" width="40" height="32" rx="9" />
+      <rect className="bl-art__node bl-art__node--cool" x="300" y="16" width="40" height="28" rx="8" />
+      <rect className="bl-art__node bl-art__node--ok" x="300" y="68" width="40" height="28" rx="8" />
     </svg>
   ) : (
-    <svg className="bl-seat__icon" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-      <path className="bl-seat__icon-plate" d="M5 9a5 5 0 0 1 5-5h20a5 5 0 0 1 5 5v13a5 5 0 0 1-5 5H17l-8 7v-7H10a5 5 0 0 1-5-5Z" />
-      <path className="bl-seat__icon-line" d="M12 12h16M12 18h10" />
+    <svg className="bl-seat__svg" viewBox="0 0 360 112" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+      <path className="bl-art__wire" d="M66 36C120 36 120 70 170 70M66 84C120 84 120 70 170 70M250 70C276 70 280 38 304 38M250 70C276 70 280 92 304 92" />
+      <circle className="bl-art__face bl-art__face--a" cx="44" cy="36" r="16" />
+      <circle className="bl-art__face bl-art__face--b" cx="44" cy="84" r="16" />
+      <path className="bl-art__bubble" d="M170 48a12 12 0 0 1 12-12h56a12 12 0 0 1 12 12v30a12 12 0 0 1-12 12h-36l-16 14v-14h-4a12 12 0 0 1-12-12Z" />
+      <path className="bl-art__lines" d="M186 54h48M186 68h32" />
+      <circle className="bl-art__face bl-art__face--c" cx="320" cy="38" r="14" />
+      <circle className="bl-art__face bl-art__face--d" cx="320" cy="92" r="14" />
     </svg>
   );
 }
 
-/** One-glance flow: pick a crisis, make a move, fork time. */
+/** One-glance flow as a slim strip of three steps. A real sequence, so it is numbered. */
 const FLOW: readonly (readonly [string, string])[] = [
-  ["Pick a crisis", "Take a seat: fix the service or run the comms."],
-  ["Make your move", "Tap an action card or type a command. Reading is free; only moves spend incident time."],
-  ["Fork time", "Rewind to any decision and replay a new timeline in under 16 ms."],
+  ["Pick a seat", "fix the service or run the comms"],
+  ["Stabilize", "reading is free, moves cost time"],
+  ["Fork time", "replay any decision"],
 ];
 
 export interface LauncherLocal {
@@ -58,25 +74,6 @@ export interface LauncherProps {
   readonly status: string;
   readonly onExport: () => void;
   readonly local?: LauncherLocal;
-}
-
-function EntryList({ label, items, id }: { readonly label: string; readonly items: readonly EntryLinkView[]; readonly id: string }) {
-  if (items.length === 0) return null;
-  return (
-    <section className="bl-launch__group" aria-labelledby={id}>
-      <h2 id={id}>{label}</h2>
-      <ul className="bl-entries">
-        {items.slice(0, 4).map((item) => (
-          <li key={item.href + item.label}>
-            <a className="bl-entry" href={item.href}>
-              <span className="bl-entry__label">{item.label}</span>
-              <span className="bl-entry__detail">{item.detail}</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
 }
 
 function ManagedRuns({ local }: { readonly local: LauncherLocal }) {
@@ -175,6 +172,129 @@ function Offline({ view, local }: { readonly view: LauncherView; readonly local:
   }
 }
 
+function EntryCards({ items }: { readonly items: readonly EntryLinkView[] }) {
+  return (
+    <ul className="bl-entries bl-entries--cards">
+      {items.slice(0, 4).map((item) => (
+        <li key={item.href + item.label}>
+          <a className="bl-entry" href={item.href}>
+            <span className="bl-entry__label">{item.label}</span>
+            <span className="bl-entry__detail">{item.detail}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SavedRuns({ view, onExport, local }: { readonly view: LauncherView; readonly onExport: () => void; readonly local: LauncherLocal | undefined }) {
+  if (view.resume.length === 0 && view.save === null) {
+    return (
+      <section className="bl-launch__group" aria-labelledby="launch-history">
+        <h2 id="launch-history" className="bl-visually-hidden">
+          Saved runs
+        </h2>
+        {view.history.state === "loading" ? (
+          <p>
+            <StateLabel state="shell-loading" word="Reading saved runs" />
+          </p>
+        ) : (
+          <p>
+            <StateLabel state="shell-empty" word="No runs saved on this device.">
+              Start either seat or import a replay.
+            </StateLabel>
+          </p>
+        )}
+      </section>
+    );
+  }
+  return (
+    <section className="bl-launch__group" aria-labelledby="launch-continue">
+      <h2 id="launch-continue" className="bl-visually-hidden">
+        Continue on this device
+      </h2>
+      {view.save === null ? null : (
+        <p className="bl-launch__save">
+          <SaveStatus save={view.save} onExport={onExport} />
+        </p>
+      )}
+      {view.save !== null && view.save.state === "session-only" && local !== undefined ? (
+        <button type="button" className="bl-button bl-button--quiet" onClick={local.onRetry}>
+          Retry saving
+        </button>
+      ) : null}
+      {view.save !== null && view.save.state === "space-warning" && local !== undefined ? (
+        <button type="button" className="bl-button bl-button--quiet" onClick={local.onFreeSpace}>
+          Remove regenerable checkpoints
+        </button>
+      ) : null}
+      {view.resume.length === 0 && view.history.state !== "loading" ? (
+        <p>
+          <StateLabel state="shell-empty" word="No runs saved on this device.">
+            Start either seat or import a replay.
+          </StateLabel>
+        </p>
+      ) : (
+        <EntryCards items={view.resume} />
+      )}
+      {local === undefined ? null : <ManagedRuns local={local} />}
+    </section>
+  );
+}
+
+function OfflineFiles({ view, local }: { readonly view: LauncherView; readonly local: LauncherLocal | undefined }) {
+  return (
+    <section className="bl-launch__group" aria-labelledby="launch-files">
+      <h2 id="launch-files" className="bl-visually-hidden">
+        Files and offline
+      </h2>
+      <div className="bl-launch__offline">
+        <Offline view={view} local={local} />
+      </div>
+      <ul className="bl-entries bl-entries--cards">
+        {view.files.map((item) => (
+          <li key={item.href + item.label}>
+            <a className="bl-entry" href={item.href}>
+              <span className="bl-entry__label">{item.label}</span>
+              <span className="bl-entry__detail">{item.detail}</span>
+            </a>
+          </li>
+        ))}
+        {local === undefined || local.portableHref === null ? null : (
+          <li>
+            <a className="bl-entry" href={local.portableHref} download="branchlab.html">
+              <span className="bl-entry__label">Download the offline edition</span>
+              <span className="bl-entry__detail">One HTML file with both seats · opens with no connection</span>
+            </a>
+          </li>
+        )}
+      </ul>
+      {local === undefined || local.problems.length === 0 ? null : (
+        <Disclosure summary={`Unreadable local records (${String(local.problems.length)})`}>
+          <ul className="bl-list">
+            {local.problems.map((p) => (
+              <li key={p} className="bl-mono">
+                {p}
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      )}
+    </section>
+  );
+}
+
+function ListPanel({ label, items, id }: { readonly label: string; readonly items: readonly EntryLinkView[]; readonly id: string }) {
+  return (
+    <section className="bl-launch__group" aria-labelledby={id}>
+      <h2 id={id} className="bl-visually-hidden">
+        {label}
+      </h2>
+      <EntryCards items={items} />
+    </section>
+  );
+}
+
 export function Launcher({ view, headingRef, status, onExport, local }: LauncherProps) {
   const rule = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -189,17 +309,25 @@ export function Launcher({ view, headingRef, status, onExport, local }: Launcher
     };
   }, []);
 
+  const saved = view.resume.length === 0 ? "Saved runs" : `Saved runs · ${String(view.resume.length)}`;
+  const tray: TabItem[] = [
+    { id: "saved", label: saved, panel: <SavedRuns view={view} onExport={onExport} local={local} /> },
+    ...(view.practice.length === 0 ? [] : [{ id: "daily", label: "Daily & practice", panel: <ListPanel label="Practice and Daily" items={view.practice} id="launch-practice" /> }]),
+    ...(view.cases.length === 0 ? [] : [{ id: "cases", label: "Contributed cases", panel: <ListPanel label="Contributed cases" items={view.cases} id="launch-cases" /> }]),
+    { id: "files", label: "Offline & files", panel: <OfflineFiles view={view} local={local} /> },
+  ];
+
   return (
     <div className="bl-screen bl-launch">
       <section className="bl-launch__incident" aria-labelledby="page-title">
-        <p className="bl-meta">East checkout incident</p>
         <div className="bl-launch__hook">
-          <span className="bl-launch__rule" ref={rule} aria-hidden="true" />
+          <p className="bl-meta bl-launch__badge">East checkout incident</p>
           <h1 id="page-title" tabIndex={-1} ref={headingRef} className="bl-entry-title">
             {view.symptom}
           </h1>
+          <span className="bl-launch__rule" ref={rule} aria-hidden="true" />
+          <p className="bl-launch__premise">{view.premise}</p>
         </div>
-        <p className="bl-launch__premise">{view.premise}</p>
         <ol className="bl-flow" aria-label="How a run works">
           {FLOW.map(([title, text], i) => (
             <li key={title} className="bl-flow__step" data-step={i + 1}>
@@ -220,20 +348,22 @@ export function Launcher({ view, headingRef, status, onExport, local }: Launcher
           {view.seats.map((seat) => (
             <li key={seat.seat}>
               <a className="bl-seat" href={seat.href} data-seat={seat.seat}>
-                <span className="bl-seat__top">
-                  <span className="bl-seat__badge" aria-hidden="true">
-                    <SeatIcon seat={seat.seat} />
-                  </span>
-                  <span className="bl-seat__role">{SEAT_ROLE[seat.seat]}</span>
+                <span className="bl-seat__art" aria-hidden="true">
+                  <SeatArt seat={seat.seat} />
                 </span>
-                <span className="bl-seat__verb">{seat.verb}</span>
-                <span className="bl-seat__title">{seat.title}</span>
-                <span className="bl-seat__sentence">{seat.sentence}</span>
-                <span className="bl-seat__play">
-                  <svg className="bl-seat__play-icon" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
-                    <path className="bl-mark__fill" d="M3 1.5v11l9.5-5.5Z" />
-                  </svg>
-                  Play
+                <span className="bl-seat__body">
+                  <span className="bl-seat__top">
+                    <span className="bl-seat__role">{SEAT_ROLE[seat.seat]}</span>
+                    <span className="bl-seat__title">{seat.title}</span>
+                  </span>
+                  <span className="bl-seat__verb">{seat.verb}</span>
+                  <span className="bl-seat__sentence">{seat.sentence}</span>
+                  <span className="bl-seat__play">
+                    <svg className="bl-seat__play-icon" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+                      <path className="bl-mark__fill" d="M3 1.5v11l9.5-5.5Z" />
+                    </svg>
+                    Play
+                  </span>
                 </span>
               </a>
             </li>
@@ -241,97 +371,7 @@ export function Launcher({ view, headingRef, status, onExport, local }: Launcher
         </ul>
       </section>
 
-      <div className="bl-launch__rest">
-        {view.resume.length > 0 || view.save !== null ? (
-          <section className="bl-launch__group" aria-labelledby="launch-continue">
-            <h2 id="launch-continue">Continue on this device</h2>
-            {view.save === null ? null : (
-              <p className="bl-launch__save">
-                <SaveStatus save={view.save} onExport={onExport} />
-              </p>
-            )}
-            {view.save !== null && view.save.state === "session-only" && local !== undefined ? (
-              <button type="button" className="bl-button bl-button--quiet" onClick={local.onRetry}>
-                Retry saving
-              </button>
-            ) : null}
-            {view.save !== null && view.save.state === "space-warning" && local !== undefined ? (
-              <button type="button" className="bl-button bl-button--quiet" onClick={local.onFreeSpace}>
-                Remove regenerable checkpoints
-              </button>
-            ) : null}
-            {view.resume.length === 0 && view.history.state !== "loading" ? (
-              <p>
-                <StateLabel state="shell-empty" word="No runs saved on this device.">
-                  Start either seat or import a replay.
-                </StateLabel>
-              </p>
-            ) : (
-              <ul className="bl-entries">
-                {view.resume.map((item) => (
-                  <li key={item.href + item.label}>
-                    <a className="bl-entry" href={item.href}>
-                      <span className="bl-entry__label">{item.label}</span>
-                      <span className="bl-entry__detail">{item.detail}</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {local === undefined ? null : <ManagedRuns local={local} />}
-          </section>
-        ) : (
-          <section className="bl-launch__group" aria-labelledby="launch-history">
-            <h2 id="launch-history">Saved runs</h2>
-            {view.history.state === "loading" ? (
-              <p>
-                <StateLabel state="shell-loading" word="Reading saved runs" />
-              </p>
-            ) : (
-              <p>
-                <StateLabel state="shell-empty" word="No runs saved on this device.">
-                  Start either seat or import a replay.
-                </StateLabel>
-              </p>
-            )}
-          </section>
-        )}
-        <EntryList label="Practice and Daily" items={view.practice} id="launch-practice" />
-        <EntryList label="Contributed cases" items={view.cases} id="launch-cases" />
-        <section className="bl-launch__group" aria-labelledby="launch-files">
-          <h2 id="launch-files">Files and offline</h2>
-          <Offline view={view} local={local} />
-          <ul className="bl-entries">
-            {view.files.map((item) => (
-              <li key={item.href + item.label}>
-                <a className="bl-entry" href={item.href}>
-                  <span className="bl-entry__label">{item.label}</span>
-                  <span className="bl-entry__detail">{item.detail}</span>
-                </a>
-              </li>
-            ))}
-            {local === undefined || local.portableHref === null ? null : (
-              <li>
-                <a className="bl-entry" href={local.portableHref} download="branchlab.html">
-                  <span className="bl-entry__label">Download the offline edition</span>
-                  <span className="bl-entry__detail">One HTML file with both seats · opens with no connection</span>
-                </a>
-              </li>
-            )}
-          </ul>
-          {local === undefined || local.problems.length === 0 ? null : (
-            <Disclosure summary={`Unreadable local records (${String(local.problems.length)})`}>
-              <ul className="bl-list">
-                {local.problems.map((p) => (
-                  <li key={p} className="bl-mono">
-                    {p}
-                  </li>
-                ))}
-              </ul>
-            </Disclosure>
-          )}
-        </section>
-      </div>
+      <Tabs label="Runs, practice and files" items={tray} className="bl-launch__tray" />
       <StatusRegion message={status} />
     </div>
   );

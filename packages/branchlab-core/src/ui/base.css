@@ -8,11 +8,18 @@
  * so routine cockpit work stays at zero running animations (Principle #20, Zone A).
  */
 *, *::before, *::after { box-sizing: border-box; }
-html { background: var(--canvas); text-size-adjust: 100%; -webkit-text-size-adjust: 100%; }
+/* The game-board canvas: a quiet dot grid painted once on the root, behind every pane. */
+html {
+  background-color: var(--canvas);
+  background-image: radial-gradient(circle, var(--rule-soft) 1.25px, transparent 1.5px);
+  background-size: 22px 22px;
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
 body {
   margin: 0;
   color: var(--ink);
-  background: var(--canvas);
+  background: transparent;
   font-family: var(--type-ui);
   font-size: var(--type-body);
   font-weight: var(--weight-body);
@@ -423,6 +430,7 @@ pre { margin: 0; }
   .bl-main { padding-block: var(--sp-5); }
   .bl-sheet { padding: var(--sp-8) var(--sp-8); }
   .bl-hud { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 3fr); }
+  .bl-hud--meters { grid-template-columns: minmax(0, 2.6fr) minmax(0, 3.8fr) minmax(0, 4fr) minmax(0, auto); align-items: center; }
 }
 @media (min-width: 80rem) {
   .bl-header, .bl-main, .bl-footer, .bl-hud { padding-inline: var(--pad-wide); }
@@ -434,8 +442,10 @@ pre { margin: 0; }
   .bl-tree__item[aria-selected="true"] { outline: 2px solid Highlight; }
   .bl-armed, .bl-armed__accent { border-color: CanvasText; border-inline-end-color: transparent; }
   .bl-mark { forced-color-adjust: auto; }
+  html { background-image: none; }
 }
 @media print {
+  html { background-image: none; }
   .bl-header nav, .bl-sound, .bl-skips, .bl-skip, .bl-status { display: none; }
   .bl-sheet, .bl-hud { border-color: var(--ink); box-shadow: none; }
   .bl-button, .bl-chip { border-block-end-width: 2px; }

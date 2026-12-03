@@ -6,7 +6,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { ROOT_DIR, SITE, act, exportReplay, head, importFile, saved, startSeat, storedHeads, watch } from "./browser.ts";
+import { ROOT_DIR, SITE, act, exportReplay, head, importFile, saved, startSeat, storedHeads, trayTab, watch } from "./browser.ts";
+import { showHistory } from "../ops/support.ts";
 
 const CONTRIBUTOR = join(ROOT_DIR, "fixtures", "contributor", "partner-containment.scenario.json");
 
@@ -19,6 +20,7 @@ test("a two-branch tree exported in one profile imports in another with identica
   await act(page, /^Worker and pool sample/);
   await saved(page);
   const original = await head(page);
+  await showHistory(page);
   await page.getByLabel("Branch from an earlier decision").selectOption("2");
   await page.getByRole("button", { name: "Create branch" }).click();
   await expect(page.locator(".bl-hud")).toContainText("Playing Branch B");
@@ -92,9 +94,11 @@ test("a contributed scenario is admitted on this device, listed, playable, and a
   await importFile(page, CONTRIBUTOR);
   await expect(page.getByText("Admitted partner-containment revision 1 · saved on device")).toBeVisible({ timeout: 120_000 });
   await page.goto(`${SITE}#/`);
+  await trayTab(page, "Contributed cases");
   const entry = page.getByRole("link", { name: /partner-containment · OpsArena/ });
   await expect(entry).toBeVisible();
   await page.reload();
+  await trayTab(page, "Contributed cases");
   await entry.click();
   await expect(page.locator(".bl-desk")).toBeVisible();
   await expect(page.locator("#task")).toContainText("+30s");

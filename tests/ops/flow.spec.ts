@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 import { ROOT_DIR } from "../local/browser.ts";
 import {
   SITE, changeDeck, clock, decisionIndex, evidenceForRollback, expectClock, group, head, noPageOverflow, openWarRoom, probe, ready, reviewRollback,
-  storedDecisions, typeCommand, waitSeconds, watch,
+  storedDecisions, typeCommand, waitSeconds, watch, showHistory,
 } from "./support.ts";
 
 test("entry: one expanded alert with the 6/100 pager sample, a scoped briefing, one lead and three +30s probes", async ({ page }) => {
@@ -115,6 +115,7 @@ test("fork the pre-scale node twice: equal-time branches keep their own conseque
   for (const name of ["Branch B", "Branch C"]) {
     await page.goto(`${originalUrl.split("#")[0] ?? ""}#${originalUrl.split("#")[1] ?? ""}`);
     await ready(page);
+    await showHistory(page);
     await page.getByLabel("Branch from an earlier decision").selectOption("3");
     await page.getByRole("button", { name: "Create branch" }).click();
     await ready(page);
@@ -131,6 +132,7 @@ test("fork the pre-scale node twice: equal-time branches keep their own conseque
   await ready(page);
   expect(await clock(page)).toBe("2:30");
   expect(await decisionIndex(page)).toBe(4);
+  await showHistory(page);
   await expect(page.locator("#timeline").getByRole("listitem").filter({ hasText: /^(Branch B|Branch C)/ })).toHaveCount(2);
 });
 
@@ -147,11 +149,13 @@ test("the portable branchlab.html plays the war room offline with zero non-file 
   await expectClock(page, "2:00");
   await typeCommand(page, "status checkout");
   await expectClock(page, "2:30");
+  await showHistory(page);
   await page.getByLabel("Branch from an earlier decision").selectOption("4");
   await page.getByRole("button", { name: "Create branch" }).click();
   // The fork opens its branch through the hash route; wait for that branch, not the prior view.
   await expect(page.locator(".bl-hud")).toContainText("Playing Branch B");
   await expectClock(page, "1:30");
+  await showHistory(page);
   const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#timeline").getByRole("button", { name: "Export replay" }).click()]);
   expect(file.suggestedFilename()).toMatch(/\.branchlab-replay\.json$/);
   expect(await noPageOverflow(page)).toBe(true);

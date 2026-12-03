@@ -177,6 +177,7 @@ export function TalkTrackScreen({ view, onIntent, headingRef, status, held = nul
             held={held}
             onRead={(ref) => onIntent({ kind: "read", ref })}
           />
+          {live === undefined ? null : <People people={live.people} headingId={`${ids}-people`} />}
           <FrontierPanel
             view={view}
             headingId={`${ids}-frontier`}
@@ -212,7 +213,6 @@ export function TalkTrackScreen({ view, onIntent, headingRef, status, held = nul
           {live === undefined ? null : (
             <>
               <PromiseList promises={live.promises} headingId={`${ids}-promises`} onCorrect={live.ended ? null : correct} />
-              <People people={live.people} headingId={`${ids}-people`} />
             </>
           )}
           {history}

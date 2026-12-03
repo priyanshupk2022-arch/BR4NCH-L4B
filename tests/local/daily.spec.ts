@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 import { loadCatalogue } from "@branchlab/core/catalogue";
 import { chooseDaily, findDailyPair } from "@branchlab/core/session";
 import { buildCatalogueModule } from "../../tools/catalogue/vite-plugin.ts";
-import { ROOT_DIR, SITE, act, head, saved } from "./browser.ts";
+import { ROOT_DIR, SITE, act, head, saved, trayTab } from "./browser.ts";
 
 const pair = findDailyPair(loadCatalogue(buildCatalogueModule({ root: ROOT_DIR })).items, (i) => i.receipt.review === "reviewed");
 if (pair === null) throw new Error("no connected pair for the Daily");
@@ -33,6 +33,7 @@ for (const timezoneId of ["Pacific/Kiritimati", "America/Los_Angeles"]) {
 test("an open Daily stays pinned across midnight; the next UTC day's entry is a new root with that day's seed", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-29T23:59:00Z"));
   await page.goto(`${SITE}#/`);
+  await trayTab(page, "Daily & practice");
   await page.getByRole("link", { name: /^Today’s outage · OpsArena/ }).click();
   await expect(page.locator(".bl-desk")).toBeVisible();
   await act(page, /^Wait/);
@@ -48,6 +49,7 @@ test("an open Daily stays pinned across midnight; the next UTC day's entry is a 
   await expect(page.locator(".bl-hud")).toContainText("Local rehearsal Daily 2026-11-29 UTC");
 
   await page.goto(`${SITE}#/`);
+  await trayTab(page, "Daily & practice");
   const today = page.getByRole("link", { name: /^Today’s outage · OpsArena/ });
   await expect(today).toContainText("2026-11-30 UTC");
   await expect(today).toContainText("first attempt");
@@ -76,6 +78,7 @@ test("running a reference play on the Daily seed marks the open first attempt as
   await page.getByRole("button", { name: "Run checked witness" }).click();
   await expect(page.getByRole("table").filter({ hasText: "Time to restore" })).toBeVisible();
   await page.goto(`${SITE}#/`);
+  await trayTab(page, "Daily & practice");
   await expect(page.getByRole("link", { name: /^Today’s outage · OpsArena/ })).toContainText("solution seen · practice");
   await expect(page.getByRole("link", { name: /^Today’s outage · TalkTrack/ })).toContainText("first attempt");
 });
